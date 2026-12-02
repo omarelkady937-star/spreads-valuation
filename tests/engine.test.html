@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Engine tests</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; padding: 16px; background: #fcfcfb; color: #0b0b0b; }
+    .pass { color: #006300; } .fail { color: #d03b3b; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Spreads &amp; Valuation — engine tests</h1>
+  <p id="summary"></p>
+  <ol id="out"></ol>
+  <script src="../js/model.js"></script>
+  <script src="../js/store.js"></script>
+  <script>
+    const results = [];
+    const test = (name, fn) => { try { fn(); results.push([name, true]); } catch (e) { results.push([name, false, e.message]); } };
+    const near = (a, b, tol, msg) => { if (!(Math.abs(a - b) <= (tol || 1e-6))) throw new Error((msg || '') + ' expected ' + b + ', got ' + a); };
+    const ok = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed'); };
+    const clone = o => JSON.parse(JSON.stringify(o));
+
+    const demo = SVStore.demo();
+    const r = SV.run(demo);
+
+    test('demo historical balance sheets balance', () => {
+      for (let i = 0; i < r.H; i++) near(r.V.check[i], 0, 0.5, 'year ' + r.years[i]);
+    });
+    test('projected balance sheets balance (plug)', () => {
+      for (let i = r.H; i < r.N; i++) near(r.V.check[i], 0, 0.01, 'year ' + r.years[i]);
+    });
+    test('projected cash flow reconciles to change in cash', () => {
+      for (let i = r.H; i < r.N; i++) near(r.cf.reconcile[i], 0, 0.01, 'year ' + r.years[i]);
+    });
+    test('historical cash flow reconciles when the history balances', () => {
+      for (let i = 1; i < r.H; i++) near(r.cf.reconcile[i], 0, 1, 'year ' + r.years[i]);
+    });
+    test('only one plug is active per year', () => {
+      for (let i = r.H; i < r.N; i++) ok(!(r.V.fundingGap[i] > 0 && r.V.excessSec[i] > 0), 'both plugs in ' + r.years[i]);
+    });
+    test('sales growth driver', () => {
+      near(r.V.sales[r.H], r.V.sales[r.H - 1] * 1.12, 1e-6);
+    });
+    test('days-of-sales receivables and %-of-AR allowance', () => {
+      const i = r.H; near(r.V.ar[i], r.V.sales[i] * 60 / 365, 1e-6); near(r.V.allowance[i], -r.V.ar[i] * 0.02, 1e-6);
+    });
+    test('fixed asset roll-forward and gain on disposal', () => {
+      const i = r.H + 2, p = i - 1;
+      near(r.V.machinery[i], r.V.machinery[p] + 500000 - 100000);
+      near(r.V.gainSale[i], 20000 - (100000 - 90000));
+      near(r.V.accumDep[i], r.V.accumDep[p] + 90000 + r.V.depCogs[i] + r.V.depOpex[i]);
+    });
+    test('depreciation = % × (prior gross plant + net book additions)', () => {
+      const i = r.H, base = r.V.grossPlant[i - 1] + (60000 + 450000 + 100000);
+      near(r.V.depCogs[i], -base * 0.044, 1e-6);
+    });
+    test('existing tranche runoff and interest (CP + LT + ½ prior CP) × rate', () => {
+      const t = r.schedules.ed.tranches[0];
+      near(t.cp[0], 150000); near(t.lt[0], 600000); near(t.interest[0], (150000 + 600000 + 75000) * 0.18);
+      near(t.lt[4], 0); near(t.cp[5], 0);
+    });
+    test('new debt draw, amortisation and interest', () => {
+      const t = r.schedules.nf.tranches[0];
+      near(t.lt[1], 600000); near(t.cp[3], 120000); near(t.lt[3], 480000);
+      near(t.interest[1], 600000 * 0.17); near(t.interest[4], (120000 + 360000 + 60000) * 0.17);
+    });
+    test('tax = rate × (NPBT − provisions) when NPBT > 0', () => {
+      const i = r.H; near(r.V.currentTax[i], -0.225 * (r.V.npbt[i] - r.V.provisions[i]), 1e-6);
+    });
+    test('payout dividends and retained-earnings roll-forward', () => {
+      const i = r.H; near(r.V.commonDiv[i], -demo.assume.commonDiv.values[0] / 100 * r.V.npaui[i], 1e-6);
+      near(r.V.reClosing[i], r.V.reClosing[i - 1] + r.V.npaui[i] + r.V.prefDiv[i] + r.V.commonDiv[i] + r.V.otherAdj[i], 1e-6);
+    });
+    test('lease schedule: principal = payment − interest; CP = next year principal', () => {
+      const s = clone(demo);
+      s.debt.leases = [{ id: 'l', name: 'Lease', pv0: 1000, rate: 10, payment: new Array(10).fill(300), exec: new Array(10).fill(0) }];
+      const x = SV.run(s).schedules.ls.list[0];
+      near(x.interest[0], 100); near(x.principal[0], 200); near(x.end[0], 800);
+      near(x.cp[0], 300 - 80); near(x.lt[0], 800 - 220);
+    });
+    test('lease-funded model still balances and reconciles', () => {
+      const s = clone(demo);
+      s.debt.leases = [{ id: 'l', name: 'Lease', pv0: 50000, rate: 12, payment: new Array(10).fill(15000), exec: new Array(10).fill(500) }];
+      s.hist.cpLease = [0, 0, 0, 0, 9000]; s.hist.ltLease = [0, 0, 0, 0, 41000]; s.hist.cash[4] += 50000;
+      const x = SV.run(s);
+      for (let i = x.H; i < x.N; i++) { near(x.V.check[i], 0, 0.01); near(x.cf.reconcile[i], 0, 0.01); }
+    });
+    test('segment build-up overrides sales and COGS', () => {
+      const s = clone(demo);
+      s.useSegments = true;
+      s.segments = [{ id: 'a', name: 'A', histVolume: [0, 0, 0, 0, 1000], histPrice: [0, 0, 0, 0, 5], volume: { method: 'growth', values: new Array(10).fill(10) }, price: { method: 'value', values: new Array(10).fill(6) }, cogsPct: new Array(10).fill(50) }];
+      const x = SV.run(s);
+      near(x.V.sales[x.H], 1100 * 6); near(x.V.cogs[x.H], -3300);
+      for (let i = x.H; i < x.N; i++) { near(x.V.check[i], 0, 0.01); near(x.cf.reconcile[i], 0, 0.01); }
+    });
+    test('WACC build-up', () => {
+      const w = SV.wacc({ rf: 10, beta: 1.2, erp: 5, crp: 2, sizePrem: 0, costDebt: 8, taxRate: 25, debtWeight: 40 });
+      near(w.ke, 0.18); near(w.kdAfterTax, 0.06); near(w.wacc, 0.6 * 0.18 + 0.4 * 0.06);
+    });
+    test('DCF: PV, Gordon terminal value and equity bridge add up', () => {
+      const d = r.dcf;
+      const sum = d.rows.fcff.reduce((s, f, k) => s + f / Math.pow(1 + d.wacc, k + 0.5), 0);
+      near(d.sumPV, sum, 1e-3);
+      near(d.tv, d.rows.fcff[d.rows.fcff.length - 1] * (1 + d.g) / (d.wacc - d.g), 1e-3);
+      near(d.ev, d.sumPV + d.tv / Math.pow(1 + d.wacc, r.P), 1e-3);
+      const b = d.bridge; near(b.equity, d.ev - b.debt + b.cash - b.minority - b.pref + b.invest, 1e-3);
+      near(d.perShare, b.equity / d.shares, 1e-9);
+    });
+    test('DCF: FCFF = EBIT − tax + D&A + capex + ΔWC', () => {
+      const d = r.dcf, k = 0;
+      near(d.rows.fcff[k], d.rows.ebit[k] + d.rows.taxOnEbit[k] + d.rows.da[k] + d.rows.capex[k] + d.rows.chgWC[k], 1e-6);
+      ok(d.rows.capex[k] < 0, 'capex should be an outflow');
+    });
+    test('DCF exit-multiple method and sensitivity centre', () => {
+      const s = clone(demo); s.valuation.terminal = 'exit'; s.valuation.exitMultiple = 6;
+      const x = SV.run(s); near(x.dcf.tv, x.dcf.rows.ebitda[x.P - 1] * 6, 1e-6);
+      const g = SV.dcfSensitivity(s, x, [-1, 0, 1], [-1, 0, 1]);
+      near(g.grid[1][1], x.dcf.perShare, 1e-6);
+      ok(g.grid[0][1] > g.grid[2][1], 'value should fall as WACC rises');
+    });
+    test('covenant evaluation', () => {
+      const c = r.covenants[0];
+      for (let i = 0; i < r.N; i++) if (isFinite(r.ratios.current[i])) ok(c.results[i] === (r.ratios.current[i] >= 1.2));
+    });
+    test('growth % works on any line (costs, balances, tax, dividends)', () => {
+      const s = clone(demo);
+      s.assume.sga = { method: 'growth', values: new Array(10).fill(5) };
+      s.assume.ar = { method: 'growth', values: new Array(10).fill(-10) };
+      s.assume.commonDiv = { method: 'growth', values: new Array(10).fill(3) };
+      const x = SV.run(s), i = x.H;
+      near(x.V.sga[i], x.V.sga[i - 1] * 1.05, 1e-6); near(x.V.sga[i + 1], x.V.sga[i] * 1.05, 1e-6);
+      near(x.V.ar[i], x.V.ar[i - 1] * 0.9, 1e-6);
+      near(x.V.commonDiv[i], x.V.commonDiv[i - 1] * 1.03, 1e-6);
+      ok(x.V.sga[i] < 0, 'expense keeps its sign');
+      for (let j = x.H; j < x.N; j++) { near(x.V.check[j], 0, 0.01); near(x.cf.reconcile[j], 0, 0.01); }
+      ok(SV.BY.ap.methods.indexOf('growth') >= 0 && SV.BY.cash.methods.indexOf('growth') >= 0, 'growth offered on every driver');
+      near(SV.histAverage(x, 'sga', 'growth'), (Math.pow(x.V.sga[4] / x.V.sga[0], 1 / 4) - 1) * 100, 1e-9);
+    });
+    test('rate step: interest rate rises by the step each year', () => {
+      const s = clone(demo);
+      s.debt.existing[0].rateStep = 0.5; s.debt.revolver.rateStep = 1;
+      const x = SV.run(s), t = x.schedules.ed.tranches[0];
+      near(t.rate[0], 0.18); near(t.rate[2], 0.19);
+      near(t.interest[2], (t.cp[2] + t.lt[2] + t.cp[1] / 2) * 0.19, 1e-6);
+      near(x.schedules.nf.revolverRate[3], 0.22);
+    });
+    test('PIK: interest is added to principal, not paid in cash', () => {
+      const s = clone(demo);
+      s.debt.newDebt[0].pik = true;
+      const x = SV.run(s), t = x.schedules.nf.tranches[0], k = 1, i = x.H + k;
+      near(t.pik[k], t.interest[k]); near(t.lt[k], 600000 + t.interest[k], 1e-6);
+      near(x.cf.pikAdded[i], t.interest[k], 1e-6);
+      for (let j = x.H; j < x.N; j++) { near(x.V.check[j], 0, 0.01); near(x.cf.reconcile[j], 0, 0.01); }
+      // cash interest falls by exactly the capitalised amount
+      near(x.cf.interestPaid[i] + x.cf.pikAdded[i], x.V.intExisting[i] + x.V.intNew[i] + t.interest[k], 1e-6);
+    });
+    test('PIK on an existing tranche still balances', () => {
+      const s = clone(demo); s.debt.existing[0].pik = true; s.debt.existing[0].rateStep = 1;
+      const x = SV.run(s);
+      for (let j = x.H; j < x.N; j++) { near(x.V.check[j], 0, 0.01); near(x.cf.reconcile[j], 0, 0.01); }
+      ok(x.schedules.ed.tranches[0].lt[4] > 0, 'capitalised interest remains outstanding after scheduled repayments');
+    });
+    test('user-added line items flow into totals, cash flow and forecast', () => {
+      const s = clone(demo);
+      s.customLines = [{ id: 'a', name: 'Marketing', place: 'opex' }, { id: 'b', name: 'Grant income', place: 'other' },
+        { id: 'c', name: 'Contract assets', place: 'ca' }, { id: 'd', name: 'Customer deposits', place: 'cl' },
+        { id: 'e', name: 'Right-of-use asset', place: 'nca' }, { id: 'f', name: 'Asset retirement obligation', place: 'ncl' }, { id: 'g', name: 'Revaluation reserve', place: 'eq' }];
+      s.hist.c_a = [100, 100, 100, 100, 200]; s.hist.c_b = [0, 0, 0, 0, -50];
+      s.hist.c_c = [0, 0, 0, 0, 300]; s.hist.c_d = [0, 0, 0, 0, 100]; s.hist.c_e = [0, 0, 0, 0, 400]; s.hist.c_f = [0, 0, 0, 0, 150]; s.hist.c_g = [0, 0, 0, 0, 450];
+      // the added costs lower retained earnings (100, 200, 300, 400, then 650 cumulative): take that out of cash so history still balances
+      s.hist.cash = s.hist.cash.map((c, i) => c - [100, 200, 300, 400, 650][i]);
+      s.assume.c_a = { method: 'pctSales', values: new Array(10).fill(1) };
+      s.assume.c_c = { method: 'growth', values: new Array(10).fill(10) };
+      s.assume.c_e = { method: 'value', values: new Array(10).fill(500) };
+      const x = SV.run(s), base = SV.run(demo), H = x.H;
+      near(x.V.ebit[H - 1], base.V.ebit[H - 1] - 200, 1e-6, 'opex reduces EBIT');
+      near(x.V.npbt[H - 1], base.V.npbt[H - 1] - 250, 1e-6, 'other expense reduces NPBT');
+      near(x.V.c_a[H], -0.01 * x.V.sales[H], 1e-6); near(x.V.c_c[H], 330, 1e-6); near(x.V.c_e[H], 500, 1e-6);
+      // added assets (+700) and liabilities/equity (+700) are in the totals, so history still balances
+      near(x.V.tca[H - 1], base.V.tca[H - 1] + 300 - 650, 1e-6, 'current assets include the added line');
+      near(x.V.tcl[H - 1], base.V.tcl[H - 1] + 100, 1e-6, 'current liabilities include the added line');
+      for (let j = 0; j < H; j++) near(x.V.check[j], 0, 1e-6, 'history balances in ' + x.years[j]);
+      for (let j = H; j < x.N; j++) { near(x.V.check[j], 0, 0.01); near(x.cf.reconcile[j], 0, 0.01); }
+      near(x.cf.chgCustomCur[H], -30, 1e-6); near(x.cf.chgCustomLT[H], -100, 1e-6);
+      ok(SV.linesFor(s).findIndex(l => l.key === 'c_a') === SV.linesFor(s).findIndex(l => l.key === 'otherAmort') + 1, 'placed after its anchor');
+    });
+    test('blank template runs without errors', () => {
+      const x = SV.run(SVStore.blank());
+      ok(x.N === 15); for (let i = 0; i < x.N; i++) near(x.V.check[i], 0, 1e-9);
+    });
+
+    const pass = results.filter(x => x[1]).length;
+    document.getElementById('summary').innerHTML = '<b class="' + (pass === results.length ? 'pass' : 'fail') + '">' + pass + ' / ' + results.length + ' passed</b>';
+    document.getElementById('out').innerHTML = results.map(x => '<li class="' + (x[1] ? 'pass' : 'fail') + '">' + x[0] + (x[2] ? ' — ' + x[2] : '') + '</li>').join('');
+    window.TEST_RESULTS = { pass, total: results.length, failures: results.filter(x => !x[1]) };
+  </script>
+</body>
+</html>

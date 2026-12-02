@@ -1,0 +1,8 @@
+# exported models and scratch files stay on this computer
+*.json
+!manifest.webmanifest
+*.csv
+*.xlsx
+*.xlsm
+Thumbs.db
+desktop.ini
