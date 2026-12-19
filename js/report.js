@@ -101,7 +101,7 @@
   }
 
   // ------------------------------------------------------------------ report document
-  const DEFAULTS = { summary: true, assumptions: true, is: true, bs: true, cf: true, ratios: true, valuation: true, glossary: true, years: 'compact', preparedBy: '' };
+  const DEFAULTS = { summary: true, assumptions: true, is: true, bs: true, cf: true, ratios: true, valuation: true, risks: true, glossary: true, years: 'compact', preparedBy: '' };
 
   function build(state, res, o) {
     const SV = root.SV, V = res.V, H = res.H, N = res.N, d = res.dcf, cur = state.meta.currency || '', units = ((state.meta.currency || '') + ' ' + (state.meta.units || '')).trim();
@@ -203,6 +203,16 @@
         '<div><h3>Value per share sensitivity</h3><table class="r-tbl r-sens"><thead><tr><th>WACC</th>' + sens.term.map(t => '<th>' + (sens.exit ? t.toFixed(1) + 'x' : pct(t)) + '</th>').join('') + '</tr></thead><tbody>' +
           sens.grid.map((rw, a) => '<tr><td>' + pct(sens.wacc[a]) + '</td>' + rw.map((x, c) => '<td class="' + (a === 2 && c === 2 ? 'ctr' : '') + '">' + (isFinite(x) ? x.toFixed(2) : 'n/a') + '</td>').join('') + '</tr>').join('') +
           '</tbody></table><p class="r-note">Rows: WACC. Columns: ' + (sens.exit ? 'exit EV/EBITDA multiple' : 'long-term growth rate') + '. The boxed cell is the base case.</p></div></div></section>');
+    }
+    if (o.risks && root.SVRisks) {
+      const RK = root.SVRisks, list = RK.all(state, res).filter(r => !r.off), sz = RK.sizeOf(state, res), CATS = RK.CATS();
+      const plan = (r, f) => r[f] ? '<span data-noi18n>' + esc(r[f]) + '</span>' : r.sug[f] ? '<span class="r-sug">' + L('Suggested: ', 'مقترح: ') + esc(r.sug[f]) + '</span>' : '–';
+      pages.push('<section class="r-page">' + pageHead(L('Risk register', 'سجل المخاطر'),
+        L('Risks found from the model numbers, the industry (' + (state.meta.industry ? RK.IND_NAME(state.meta.industry) : 'not set') + ') and the company size (' + RK.SIZE_NAME(sz.key) + '), plus risks added by the user. Score = likelihood × impact (1–25).',
+          'مخاطر مستخرجة من أرقام النموذج والنشاط (' + (state.meta.industry ? RK.IND_NAME(state.meta.industry) : 'غير محدد') + ') وحجم الشركة (' + RK.SIZE_NAME(sz.key) + ')، إضافة إلى المخاطر التي أضافها المستخدم. الدرجة = الاحتمال × الأثر (1–25).')) +
+        '<table class="r-tbl r-risk"><thead><tr><th>' + L('Risk', 'الخطر') + '</th><th>' + L('Level', 'المستوى') + '</th><th>' + L('Avoid', 'التجنب') + '</th><th>' + L('Transfer', 'النقل') + '</th><th>' + L('Hedge', 'التحوط') + '</th><th>' + L('Owner', 'المسؤول') + '</th></tr></thead><tbody>' +
+        list.map(r => '<tr><td><b' + (r.auto ? '' : ' data-noi18n') + '>' + esc(r.title) + '</b><br><span class="r-sug">' + esc(CATS[r.cat] || '') + (r.why ? ' · ' + esc(r.why) : '') + '</span></td><td class="r-lv ' + r.level.k + '">' + esc(r.level.t) + '<br>' + r.like + ' × ' + r.impact + ' = ' + r.score + '</td><td>' + plan(r, 'avoid') + '</td><td>' + plan(r, 'transfer') + '</td><td>' + plan(r, 'hedge') + '</td><td data-noi18n>' + (esc(r.owner) || '–') + '</td></tr>').join('') +
+        '</tbody></table></section>');
     }
     if (o.glossary) {
       pages.push('<section class="r-page">' + pageHead('Glossary &amp; method notes') + '<table class="r-kv r-gloss">' + GLOSSARY.map(g => '<tr><td>' + esc(g[0]) + '</td><td>' + esc(g[1]) + '</td></tr>').join('') + '</table>' +

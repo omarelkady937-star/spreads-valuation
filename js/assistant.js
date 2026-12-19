@@ -58,6 +58,12 @@
         leases: (st.debt.leases || []).map(t => ({ id: t.id, name: t.name, pv: t.pv0, rate_pct: t.rate })),
         financing_needed_by_year: V.fundingGap.slice(res.H).map(round), surplus_cash_invested_by_year: V.excessSec.slice(res.H).map(round) });
       case 'fixed_assets': return Object.assign(base, { additions: st.fixedAssets.additions, disposals: st.fixedAssets.disposals, gross_plant: V.grossPlant.map(round), net_ppe: V.netPPE.map(round), depreciation: V.depOpex.map(x => round(-x)) });
+      case 'risks': {
+        const sz = SVRisks.sizeOf(st, res);
+        return Object.assign(base, { industry: st.meta.industry || 'not set', size: sz.key, size_is_automatic: sz.isAuto, note: 'Score = likelihood (1-5) x impact (1-5). Each risk has the user plan to avoid, transfer and hedge it (empty = no plan yet) and a suggested plan.',
+          risks: SVRisks.all(st, res).filter(r => !r.off).map(r => ({ title: r.title, source: r.source, category: r.cat, why: r.why, likelihood: r.like, impact: r.impact, score: r.score, level: r.level.k,
+            plan: { avoid: r.avoid, transfer: r.transfer, hedge: r.hedge, owner: r.owner }, suggested: r.sug })) });
+      }
       case 'checks': {
         const out = [];
         res.years.forEach((y, i) => { if (Math.abs(V.check[i]) > 0.5) out.push('Balance sheet off by ' + Math.round(V.check[i]) + ' in ' + y); });
@@ -77,7 +83,7 @@
   }
 
   // ------------------------------------------------------------------ tools
-  const SECTIONS = ['overview', 'income_statement', 'balance_sheet', 'cash_flow', 'ratios', 'valuation', 'assumptions', 'debt', 'fixed_assets', 'checks'];
+  const SECTIONS = ['overview', 'income_statement', 'balance_sheet', 'cash_flow', 'ratios', 'valuation', 'assumptions', 'debt', 'fixed_assets', 'checks', 'risks'];
   const VAL_FIELDS = { rf: 'n', beta: 'n', erp: 'n', crp: 'n', sizePrem: 'n', costDebt: 'n', taxRate: 'n', debtWeight: 'n', growth: 'n', exitMultiple: 'n', terminal: ['gordon', 'exit'], midYear: 'b', addInvestments: 'b' };
   const TOOLS = [
     { name: 'get_model_data', eager_input_streaming: true,
@@ -94,7 +100,7 @@
       input_schema: { type: 'object', properties: { loan_id: { type: 'string' }, rate: { type: 'number' }, rate_step: { type: 'number' }, pik: { type: 'boolean' } }, required: ['loan_id'], additionalProperties: false } },
     { name: 'open_page', eager_input_streaming: true,
       description: 'Show a page of the app to the user: dashboard (overview), spread (company & actuals), assume (forecast assumptions), segments (revenue by product), fixed (capex), debt (loans & financing), statements, ratios (KPIs), valuation.',
-      input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation'] } }, required: ['page'], additionalProperties: false } }
+      input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'risks'] } }, required: ['page'], additionalProperties: false } }
   ];
 
   const isNum = v => typeof v === 'number' && isFinite(v);
@@ -170,6 +176,7 @@
       'You are the built-in assistant of "Spreads & Valuation", a financial-modeling app used by company finance teams, small business owners and financial analysts.',
       'The app holds one company model: up to 10 actual years (A) and up to 15 forecast years (E) of income statement, balance sheet and a standard indirect cash flow statement (operating, investing and financing activities, plus free cash flow), about 20 KPIs (growth, margins, working-capital days and cash conversion cycle, liquidity, leverage, returns) with optional loan covenant tests, loan schedules (existing loans, leases, a credit line, new loans, optional PIK interest and yearly rate steps), and a DCF valuation (FCFF discounted at WACC, Gordon-growth or exit-multiple terminal value).',
       'Forecast lines are driven by methods such as growth %, % of revenue, days of revenue/cost of sales, % of gross PP&E, tax rate, payout ratio, hold last year, or a fixed amount. Each forecast year balances through "financing needed" (a cash shortfall, shown as a liability) or "surplus cash invested" (an asset).',
+      'The Risks page lists risks found automatically from the numbers, the industry and the company size, scored likelihood x impact, and the user’s plan to avoid, transfer or hedge each one (get_model_data section "risks"). When asked about risks, read it and give practical, specific avoid / transfer / hedge actions.',
       'How to work:',
       '- Use get_model_data to look up figures before you discuss them. Never invent or estimate numbers the tools can give you.',
       '- When the user asks you to change something, make exactly that change with the update tools, then report what changed in the key figures (the tool result includes before/after). Changes apply immediately and the user can undo them from the chat.',

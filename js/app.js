@@ -116,11 +116,12 @@
     const gap = projIdx().some(i => V.fundingGap[i] > 0.5);
     const covFail = res.covenants.some(c => projIdx().some(i => c.results[i] === false));
     const assumeEmpty = !Object.keys(state.assume || {}).length;
-    const st = { spread: histBad ? ['bad', '!'] : ['ok', '✓'], assume: assumeEmpty ? ['warn', '•'] : ['ok', '✓'], debt: gap ? ['warn', '!'] : ['ok', '✓'], ratios: covFail ? ['bad', '!'] : ['', ''] };
+    const openRisks = SVRisks.all(state, res).filter(r => !r.off && (r.level.k === 'crit' || r.level.k === 'high') && !r.handled).length;
+    const st = { risks: openRisks ? ['warn', String(openRisks)] : ['', ''], spread: histBad ? ['bad', '!'] : ['ok', '✓'], assume: assumeEmpty ? ['warn', '•'] : ['ok', '✓'], debt: gap ? ['warn', '!'] : ['ok', '✓'], ratios: covFail ? ['bad', '!'] : ['', ''] };
     document.querySelectorAll('[data-status]').forEach(el => {
       const s = st[el.dataset.status] || ['', ''];
       el.className = 'st ' + s[0]; el.textContent = s[1];
-      el.title = { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', ratios: covFail ? 'A covenant fails' : '' }[el.dataset.status] || '';
+      el.title = { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', ratios: covFail ? 'A covenant fails' : '', risks: openRisks ? L(openRisks + ' high or critical risks without a plan', 'مخاطر مرتفعة أو حرجة بلا خطة: ' + openRisks) : '' }[el.dataset.status] || '';
     });
     void N;
   }
@@ -227,6 +228,10 @@
     const gapYears = projIdx().filter(i => V.fundingGap[i] > 0.5);
     checks.push(gapYears.length ? co('warn', '!', L('The plan has a cash shortfall in ' + gapYears.map(yl).join(', ') + ' (peak ' + fmtN(Math.max.apply(null, gapYears.map(i => V.fundingGap[i]))) + '). Add a loan or size the credit line under <button class="link" data-tab="debt">Loans &amp; financing</button>.',
       'في الخطة عجز نقدي في ' + gapYears.map(yl).join('، ') + ' (الذروة ' + fmtN(Math.max.apply(null, gapYears.map(i => V.fundingGap[i]))) + '). أضف قرضًا أو حدّد حجم خط الائتمان في <button class="link" data-tab="debt">القروض والتمويل</button>.')) : co('ok', '✓', 'No cash shortfall: surplus cash builds up as short-term investments.'));
+    const bigRisks = SVRisks.all(state, res).filter(r => !r.off && (r.level.k === 'crit' || r.level.k === 'high'));
+    const openRisks = bigRisks.filter(r => !r.handled);
+    if (bigRisks.length) checks.push(co(openRisks.length ? 'warn' : 'ok', openRisks.length ? '!' : '✓', L(bigRisks.length + ' high or critical risk' + (bigRisks.length > 1 ? 's' : '') + (openRisks.length ? ', ' + openRisks.length + ' without a plan yet' : ', all with a plan') + '. See <button class="link" data-tab="risks">Risks</button>.',
+      'عدد المخاطر المرتفعة أو الحرجة: ' + bigRisks.length + (openRisks.length ? '، منها ' + openRisks.length + ' بلا خطة بعد' : '، ولكلها خطة') + '. راجع <button class="link" data-tab="risks">المخاطر</button>.')));
     res.covenants.forEach(c => {
       const fails = projIdx().filter(i => c.results[i] === false).map(yl);
       checks.push(co(fails.length ? 'bad' : 'ok', fails.length ? '✕' : '✓', esc(t(c.label)) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + (fails.length ? L(' fails in ' + fails.join(', '), ' لا يتحقق في ' + fails.join('، ')) : L(' passes in every forecast year', ' يتحقق في كل سنة متوقعة'))));
@@ -289,7 +294,8 @@
     const m = state.meta;
     const settings = '<div class="fields">' +
       field('First actual year', 'meta.firstYear', m.firstYear, { plain: 1 }) + field('Actual years (1–10)', 'meta.histYears', m.histYears) + field('Forecast years (1–15)', 'meta.projYears', m.projYears) +
-      field('Currency', 'meta.currency', m.currency, { text: 1 }) + field('Units', 'meta.units', m.units, { text: 1 }) + '</div>';
+      field('Currency', 'meta.currency', m.currency, { text: 1 }) + field('Units', 'meta.units', m.units, { text: 1 }) +
+      field(L('Industry', 'النشاط'), 'meta.industry', m.industry || '', { options: SVRisks.INDUSTRIES() }) + field(L('Company size', 'حجم الشركة'), 'meta.size', m.size || 'auto', { options: SVRisks.SIZES() }) + '</div>';
     const hi = histIdx();
     const used = l => l.kind === 'calc' || l.custom || KEY_HIST.has(l.key) || (l.key === 'reOpening') || hi.some(i => Math.abs(num(getP('hist.' + l.key, i))) > 0);
     let rows = '', hidden = 0;
@@ -614,8 +620,70 @@
       '<div class="grid-2">' + card('Enterprise to equity value', bridge) + card('Value per share sensitivity', sensT, '', 'Shading shows the change against the centre cell (current inputs).') + '</div>';
   }
 
+
+  // ------------------------------------------------------------ RISKS (js/risks.js finds them; the user plans the response)
+  let showHiddenRisks = false;
+  const bigAmt = x => (x >= 1e9 ? (x / 1e9).toFixed(2) + L(' bn', ' مليار') : x >= 1e6 ? (x / 1e6).toFixed(1) + L(' m', ' مليون') : x >= 1e3 ? (x / 1e3).toFixed(1) + L(' k', ' ألف') : String(Math.round(x)));
+  function riskPath(r, f) { return r.auto ? 'riskResp.' + r.key + '.' + f : 'risks.#' + r.id + '.' + f; }
+  function scoreSel(r, f, labels) {
+    return '<select data-p="' + riskPath(r, f) + '" data-t="n" aria-label="' + esc(f === 'like' ? L('Likelihood', 'الاحتمال') : L('Impact', 'الأثر')) + '">' +
+      labels.map((t, k) => '<option value="' + (k + 1) + '"' + (r[f] === k + 1 ? ' selected' : '') + '>' + (k + 1) + ' · ' + esc(t) + '</option>').join('') + '</select>';
+  }
+  function riskBlock(r) {
+    const R = SVRisks, CATS = R.CATS();
+    const box = (f, title, help) => '<label class="rk-box rk-' + f + '"><span class="rk-bt">' + title + '</span><small>' + help + '</small>' +
+      '<textarea dir="auto" rows="3" data-p="' + riskPath(r, f) + '" data-t="s" placeholder="' + esc(r.sug[f] ? L('Suggestion: ', 'مقترح: ') + r.sug[f] : L('Type your plan…', 'اكتب خطتك…')) + '" aria-label="' + esc(title + ' — ' + r.title) + '">' + esc(r[f]) + '</textarea></label>';
+    const title = r.auto ? '<b class="rk-t">' + esc(r.title) + '</b>'
+      : '<input class="rk-ti" dir="auto" data-p="' + riskPath(r, 'title') + '" data-t="s" value="' + esc(r.title) + '" placeholder="' + esc(L('Describe the risk', 'صف الخطر')) + '" aria-label="' + esc(L('Risk', 'الخطر')) + '">';
+    const cat = r.auto ? '<span class="chip">' + esc(CATS[r.cat] || r.cat) + '</span>'
+      : '<select data-p="' + riskPath(r, 'cat') + '" data-t="s" aria-label="' + esc(L('Type of risk', 'نوع الخطر')) + '">' + Object.keys(CATS).map(k => '<option value="' + k + '"' + (r.cat === k ? ' selected' : '') + '>' + esc(CATS[k]) + '</option>').join('') + '</select>';
+    return '<div class="risk lv-' + r.level.k + (r.off ? ' off' : '') + '">' +
+      '<div class="rk-h"><span class="rk-lv">' + esc(r.level.t) + ' · ' + r.score + '</span>' + title + cat + '<span class="rk-src">' + esc(r.sourceText) + '</span></div>' +
+      (r.why ? '<p class="rk-why">' + esc(r.why) + '</p>' : '') +
+      '<div class="rk-s"><label>' + L('Likelihood', 'الاحتمال') + scoreSel(r, 'like', SVRisks.LIKE()) + '</label><label>' + L('Impact', 'الأثر') + scoreSel(r, 'impact', SVRisks.IMPACT()) + '</label>' +
+      '<label>' + L('Owner', 'المسؤول') + '<input dir="auto" data-p="' + riskPath(r, 'owner') + '" data-t="s" value="' + esc(r.owner) + '" placeholder="' + esc(L('Who acts on it', 'من يتولى المتابعة')) + '"></label></div>' +
+      (r.off ? '' : '<div class="rk-r">' + box('avoid', L('Avoid', 'التجنب'), L('remove the cause or stop the activity', 'إزالة السبب أو إيقاف النشاط')) +
+        box('transfer', L('Transfer', 'النقل'), L('pass it to others: insurance, contracts, factoring, partners', 'تحميله على الغير: تأمين، عقود، تخصيم، شركاء')) +
+        box('hedge', L('Hedge', 'التحوط'), L('offset or limit it: forwards, swaps, fixed prices, buffers', 'تعويضه أو الحد منه: عقود آجلة، مبادلات، أسعار ثابتة، احتياطيات')) + '</div>') +
+      '<div class="rk-a">' + (r.auto && !r.off && (r.sug.avoid || r.sug.transfer || r.sug.hedge) ? '<button class="small" data-riskfill="' + esc(r.key) + '">' + L('Use the suggestions', 'استخدام المقترحات') + '</button>' : '') +
+      (r.auto ? '<button class="small" data-riskoff="' + esc(r.key) + '">' + (r.off ? L('Show again', 'إظهار مجددًا') : L('Not relevant — hide', 'غير مهم — إخفاء')) + '</button>'
+        : '<button class="small" data-riskdel="' + esc(r.id) + '">' + L('Remove', 'حذف') + '</button>') + '</div></div>';
+  }
+  function tabRisks() {
+    const R = SVRisks, all = R.all(state, res), sz = R.sizeOf(state, res), ind = state.meta.industry || '';
+    const shown = all.filter(r => !r.off), hidden = all.filter(r => r.off);
+    const count = k => shown.filter(r => r.level.k === k).length;
+    const planned = shown.filter(r => r.handled).length;
+    const profile = '<div class="fields">' + field(L('Industry', 'النشاط'), 'meta.industry', ind, { options: R.INDUSTRIES() }) +
+      field(L('Company size', 'حجم الشركة'), 'meta.size', state.meta.size || 'auto', { options: R.SIZES() }) + '</div>' +
+      '<p class="hint" style="margin-top:8px">' + L('Size used: ', 'الحجم المستخدم: ') + '<b>' + esc(R.SIZE_NAME(sz.key)) + '</b>' +
+      (sz.isAuto ? L(' — from last actual revenue of ', ' — من آخر إيرادات فعلية بقيمة ') + esc(cur()) + ' ' + bigAmt(sz.revenue) : '') + '.</p>' +
+      (ind ? '' : '<div class="callout warn"><b class="i">!</b><div>' + L('Choose the industry to add the risks typical for your kind of business.', 'اختر النشاط لإضافة المخاطر الشائعة في نوع عملك.') + '</div></div>');
+    const tiles = [[L('Critical', 'حرج'), count('crit'), 'crit'], [L('High', 'مرتفع'), count('high'), 'high'], [L('Medium', 'متوسط'), count('med'), 'med'], [L('Low', 'منخفض'), count('low'), 'low'],
+      [L('With a plan', 'لها خطة'), planned + ' / ' + shown.length, planned === shown.length && shown.length ? 'good' : '']];
+    const tileRow = '<div class="rk-tiles">' + tiles.map(t => '<div class="rk-tile ' + t[2] + '"><div class="k">' + esc(t[0]) + '</div><div class="v">' + t[1] + '</div></div>').join('') + '</div>';
+    // risk map: likelihood (rows, high at the top) × impact (columns)
+    let map = '<div class="rk-map" role="table" aria-label="' + esc(L('Risk map', 'خريطة المخاطر')) + '"><div class="rk-yl">' + L('Likelihood', 'الاحتمال') + '</div>';
+    for (let li = 5; li >= 1; li--) {
+      map += '<div class="rk-rl">' + li + '</div>';
+      for (let im = 1; im <= 5; im++) {
+        const here = shown.filter(r => r.like === li && r.impact === im);
+        map += '<div class="rk-c lv-' + R.level(li * im).k + '" title="' + esc(here.map(r => r.title).join('\n')) + '">' + (here.length || '') + '</div>';
+      }
+    }
+    map += '<div></div><div></div>' + [1, 2, 3, 4, 5].map(k => '<div class="rk-cl">' + k + '</div>').join('') + '<div class="rk-xl">' + L('Impact', 'الأثر') + '</div></div>';
+    const register = shown.map(riskBlock).join('') || '<p class="empty">' + L('No risks found.', 'لم يتم العثور على مخاطر.') + '</p>';
+    const hid = hidden.length ? '<label class="field check" style="padding:0;margin-top:10px"><input type="checkbox" id="showHiddenRisks"' + (showHiddenRisks ? ' checked' : '') + '>' +
+      L('Show hidden risks', 'إظهار المخاطر المخفية') + ' (' + hidden.length + ')</label>' + (showHiddenRisks ? hidden.map(riskBlock).join('') : '') : '';
+    return '<div class="grid-2">' + card(L('Company profile', 'ملف الشركة'), profile, '', L('Risks come from your numbers, your industry and your company size. Change these to update them.', 'تأتي المخاطر من أرقامك ونشاطك وحجم شركتك. غيّر هذه البيانات لتحديثها.')) +
+      card(L('Risk map', 'خريطة المخاطر'), tileRow + map, '', L('Score = likelihood × impact (1–25). Critical 16+, high 10–15, medium 5–9, low 1–4. Hover a cell to see its risks.', 'الدرجة = الاحتمال × الأثر (1–25). حرج 16+، مرتفع 10–15، متوسط 5–9، منخفض 1–4. مرّر المؤشر على الخلية لعرض مخاطرها.')) + '</div>' +
+      card(L('Risk register', 'سجل المخاطر'), register + hid, '<button class="small" data-riskadd="1">' + L('+ Add your own risk', '+ إضافة خطر خاص بك') + '</button>',
+        L('Highest scores first. For each risk type how you will avoid it, transfer it to someone else, or hedge it. Grey text shows a suggestion — “Use the suggestions” copies it in for you to edit. You can change the likelihood and impact.',
+          'الأعلى درجة أولًا. اكتب لكل خطر كيف ستتجنبه أو تنقله إلى طرف آخر أو تتحوط منه. النص الرمادي مقترح — «استخدام المقترحات» ينسخه لتعدّله. يمكنك تغيير الاحتمال والأثر.'));
+  }
+
   // ------------------------------------------------------------ page chrome
-  const ORDER = ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation'];
+  const ORDER = ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'risks'];
   const PAGES = {
     dashboard: ['', 'Overview', 'A plain-language summary of the plan, the key figures and anything that needs your attention.'],
     spread: ['Step 1 of 5', 'Company & actuals', 'Set the years and units, then type the company’s actual income statement and balance sheet. Each year must balance before you forecast.'],
@@ -625,9 +693,10 @@
     debt: ['Step 5 of 5', 'Loans & financing', 'Existing loans, leases, a credit line and any new loans. The model shows whether the plan has a cash shortfall to finance.'],
     statements: ['Results', 'Financial statements', 'The full income statement, balance sheet and cash flow for every year. Nothing to type here.'],
     ratios: ['Results', 'KPIs', 'About 20 key figures: growth, margins, the working-capital cycle, liquidity, leverage and returns. Optional loan covenant tests.'],
-    valuation: ['Results', 'Valuation', 'What the business is worth today, based on the cash it is forecast to generate (discounted cash flow).']
+    valuation: ['Results', 'Valuation', 'What the business is worth today, based on the cash it is forecast to generate (discounted cash flow).'],
+    risks: ['Results', 'Risks', 'Risks found automatically from your numbers, your industry and your company size. For each one, type how you will avoid, transfer or hedge it.']
   };
-  const TITLES = { dashboard: 'Overview', spread: 'Company & actuals', assume: 'Forecast assumptions', segments: 'Revenue by product', fixed: 'Capex', debt: 'Loans & financing', statements: 'Financial statements', ratios: 'KPIs', valuation: 'Valuation' };
+  const TITLES = { dashboard: 'Overview', spread: 'Company & actuals', assume: 'Forecast assumptions', segments: 'Revenue by product', fixed: 'Capex', debt: 'Loans & financing', statements: 'Financial statements', ratios: 'KPIs', valuation: 'Valuation', risks: 'Risks' };
   function pageHeader() {
     const p = PAGES[tab] || PAGES.dashboard;
     return '<div class="page-h"><div class="t">' + (p[0] ? '<div class="step-tag">' + esc(p[0]) + '</div>' : '') + '<h1>' + esc(p[1]) + '</h1><p>' + esc(p[2]) + '</p></div></div>';
@@ -641,7 +710,7 @@
   // ------------------------------------------------------------ PDF report dialog
   let reportOpts = Object.assign({}, SVReport.DEFAULTS);
   try { Object.assign(reportOpts, JSON.parse(localStorage.getItem('sv:report') || '{}')); } catch (e) { /* ignore */ }
-  const SECTIONS_PDF = [['summary', 'Summary & charts'], ['assumptions', 'Forecast assumptions'], ['is', 'Income statement'], ['bs', 'Balance sheet'], ['cf', 'Cash flow'], ['ratios', 'Key ratios & covenants'], ['valuation', 'Valuation (DCF)'], ['glossary', 'Glossary & method notes']];
+  const SECTIONS_PDF = [['summary', 'Summary & charts'], ['assumptions', 'Forecast assumptions'], ['is', 'Income statement'], ['bs', 'Balance sheet'], ['cf', 'Cash flow'], ['ratios', 'Key ratios & covenants'], ['valuation', 'Valuation (DCF)'], ['risks', 'Risk register'], ['glossary', 'Glossary & method notes']];
   function openReportDialog() {
     closeDialog();
     const many = res.N > 13;
@@ -667,7 +736,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDialog(); });
 
   // ------------------------------------------------------------ rendering
-  const TABS = { dashboard: [tabDashboard, afterDashboard], spread: [tabSpread], assume: [tabAssume], segments: [tabSegments], fixed: [tabFixed], debt: [tabDebt], statements: [tabStatements], ratios: [tabRatios], valuation: [tabValuation] };
+  const TABS = { dashboard: [tabDashboard, afterDashboard], spread: [tabSpread], assume: [tabAssume], segments: [tabSegments], fixed: [tabFixed], debt: [tabDebt], statements: [tabStatements], ratios: [tabRatios], valuation: [tabValuation], risks: [tabRisks] };
   function renderTab() {
     const a = document.activeElement;
     let keep = null;
@@ -743,6 +812,7 @@
     if (el.id === 'hideEmpty') { hideEmpty = el.checked; renderTab(); return; }
     if (el.id === 'showAllLines') { showAllLines = el.checked; renderTab(); return; }
     if (el.id === 'showGrowth') { showGrowth = el.checked; renderTab(); return; }
+    if (el.id === 'showHiddenRisks') { showHiddenRisks = el.checked; renderTab(); return; }
     if (el.closest && el.closest('.dialog')) return;
     if (el.id === 'importFile') return;
     if (el.id === 'company') return;
@@ -811,6 +881,15 @@
       changed(true); return;
     }
     if (b.dataset.add) { addItem(b.dataset.add); return; }
+    if (b.dataset.riskadd) { (state.risks = state.risks || []).unshift({ id: SVStore.uid('k'), title: '', cat: 'operational', like: 3, impact: 3, avoid: '', transfer: '', hedge: '', owner: '' }); changed(true); const t0 = view.querySelector('.rk-ti'); if (t0) t0.focus(); return; }
+    if (b.dataset.riskdel) { state.risks = (state.risks || []).filter(r => r.id !== b.dataset.riskdel); changed(true); return; }
+    if (b.dataset.riskoff) { const rr = state.riskResp || (state.riskResp = {}), s = rr[b.dataset.riskoff] || (rr[b.dataset.riskoff] = {}); s.off = !s.off; changed(true); return; }
+    if (b.dataset.riskfill) {
+      const r = SVRisks.all(state, res).find(x => x.key === b.dataset.riskfill); if (!r) return;
+      const rr = state.riskResp || (state.riskResp = {}), s = rr[r.key] || (rr[r.key] = {});
+      ['avoid', 'transfer', 'hedge'].forEach(f => { if (!s[f]) s[f] = r.sug[f]; });
+      changed(true); return;
+    }
     if (b.dataset.del) {
       const arr = listAt(b.dataset.del), k = arr.findIndex(x => x.id === b.dataset.id);
       if (k >= 0) arr.splice(k, 1);
@@ -926,6 +1005,7 @@
     ['Cash flow statement', 'statement', () => { stmt = 'cf'; go('statements'); }, 'cash flow statement fcf free'],
     ['KPIs', 'page', () => go('ratios'), 'ratios kpi margins covenants liquidity leverage'],
     ['Valuation', 'page', () => go('valuation'), 'dcf wacc value per share valuation'],
+    ['Risks', 'page', () => go('risks'), 'risk risks register hedge transfer avoid insurance مخاطر تحوط تأمين'],
     ['Create PDF report', 'command', () => openReportDialog(), 'pdf report print'],
     ['Export data to Excel (CSV)', 'command', () => exportCsv(), 'excel csv export'],
     ['Save model to a file', 'command', () => SVStore.download(slug() + '.json', JSON.stringify(state, null, 2), 'application/json'), 'save json export file'],

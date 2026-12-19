@@ -381,3 +381,39 @@ html[dir="rtl"] .growth-row td:first-child { padding-left: 10px; padding-right: 
 html[dir="rtl"] .kv span:nth-child(even) { text-align: left; }
 html[dir="rtl"] .driver .di input { direction: ltr; }
 @media (max-width: 760px) { html[dir="rtl"] .menu-list { right: auto; left: -60px; } }
+
+/* ---------------------------------------------------------------- risks page */
+.rk-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+.rk-tile { border-radius: 10px; padding: 6px 10px; background: var(--surface-2); }
+.rk-tile .k { font-size: 11.5px; color: var(--ink-2); } .rk-tile .v { font-size: 18px; font-weight: 650; }
+.rk-tile.crit { background: rgba(178,58,46,.16); } .rk-tile.high { background: var(--bad-soft); } .rk-tile.med { background: var(--warn-soft); } .rk-tile.low, .rk-tile.good { background: var(--good-soft); }
+.rk-map { display: grid; grid-template-columns: 22px 18px repeat(5, minmax(0, 1fr)); gap: 3px; max-width: 420px; align-items: stretch; }
+.rk-yl { grid-row: 1 / span 5; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; color: var(--muted); text-align: center; }
+.rk-rl, .rk-cl { font-size: 11px; color: var(--muted); display: grid; place-items: center; }
+.rk-xl { grid-column: 3 / span 5; text-align: center; font-size: 11px; color: var(--muted); }
+.rk-c { height: 34px; border-radius: 6px; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.lv-low.rk-c { background: var(--good-soft); } .lv-med.rk-c { background: var(--warn-soft); } .lv-high.rk-c { background: var(--bad-soft); } .lv-crit.rk-c { background: rgba(178,58,46,.32); }
+.risk { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; border-inline-start: 5px solid var(--good); background: var(--surface); }
+.risk.lv-med { border-inline-start-color: #d9a43a; } .risk.lv-high { border-inline-start-color: var(--accent); } .risk.lv-crit { border-inline-start-color: #b23a2e; }
+.risk.off { opacity: .6; }
+.rk-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rk-lv { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--good-soft); color: var(--good); white-space: nowrap; }
+.lv-med .rk-lv { background: var(--warn-soft); color: var(--warn); } .lv-high .rk-lv { background: var(--bad-soft); color: var(--bad); } .lv-crit .rk-lv { background: #b23a2e; color: #fff; }
+.rk-t { font-size: 15px; }
+.rk-ti { flex: 1; min-width: 200px; font-size: 15px; font-weight: 600; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; background: var(--input-bg); color: var(--ink); }
+.rk-h select { border: 1px solid var(--border); border-radius: 8px; padding: 3px 6px; background: var(--surface); }
+.chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+.rk-src { font-size: 11.5px; color: var(--muted); margin-inline-start: auto; }
+.rk-why { margin: 6px 0 0; color: var(--ink-2); }
+.rk-s { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.rk-s label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); }
+.rk-s select, .rk-s input { border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; background: var(--surface); color: var(--ink); min-width: 150px; }
+.rk-r { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.rk-box { display: flex; flex-direction: column; gap: 2px; }
+.rk-bt { font-weight: 700; font-size: 13px; }
+.rk-avoid .rk-bt { color: var(--good); } .rk-transfer .rk-bt { color: #2f6fb0; } .rk-hedge .rk-bt { color: var(--accent); }
+.rk-box small { color: var(--muted); font-size: 11.5px; }
+.rk-box textarea { margin-top: 4px; resize: vertical; min-height: 70px; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; background: var(--input-bg); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.45; }
+.rk-box textarea::placeholder { color: var(--muted); font-style: italic; }
+.rk-a { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+@media (max-width: 760px) { .rk-r { grid-template-columns: 1fr; } .rk-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rk-src { margin-inline-start: 0; width: 100%; } }
