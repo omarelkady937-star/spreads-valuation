@@ -80,3 +80,12 @@
 #report .r-gloss td:last-child { text-align: left; }
 #report .r-note { font-size: 8.5pt; color: var(--ink-2); margin: 8px 0 0; }
 #report .r-notes { font-size: 9.5pt; line-height: 1.55; padding-left: 18px; }
+
+/* Arabic (right to left) */
+html[dir="rtl"] #report { font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, sans-serif; }
+html[dir="rtl"] #report .r-cover .r-title { border-left: none; border-right: 6px solid var(--accent); padding: 6px 16px 6px 0; }
+html[dir="rtl"] #report .r-legend i { margin-right: 0; margin-left: 5px; }
+html[dir="rtl"] #report .r-tbl th:first-child, html[dir="rtl"] #report .r-tbl td:first-child, html[dir="rtl"] #report .r-tbl td.m { text-align: right; }
+html[dir="rtl"] #report .r-kv td:last-child { text-align: left; }
+html[dir="rtl"] #report .r-gloss td:last-child { text-align: right; }
+html[dir="rtl"] #report .r-notes { padding-left: 0; padding-right: 18px; }

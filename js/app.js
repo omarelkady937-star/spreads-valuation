@@ -13,6 +13,9 @@
   try { tab = localStorage.getItem('sv:tab') || 'dashboard'; assumeMode = localStorage.getItem('sv:assumeMode') || 'simple'; focusYear = +localStorage.getItem('sv:focusYear') || null; } catch (e) { /* ignore */ }
   const $ = id => document.getElementById(id);
   const view = $('view');
+  // English / Arabic (js/i18n.js): t() translates a label, L(en, ar) picks a sentence built from numbers
+  const I18N = window.SVI18n || { t: s => s, L: en => en, isAr: false };
+  const t = I18N.t, L = I18N.L;
 
   // ------------------------------------------------------------ formatting
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,14 +80,14 @@
   // ------------------------------------------------------------ widgets
   const cell = (path, i, v, o) => {
     o = o || {};
-    return '<input class="cell' + (o.text ? ' text' : '') + '" data-p="' + path + '"' + (i != null ? ' data-i="' + i + '"' : '') + ' data-t="' + (o.text ? 's' : 'n') + '"' +
+    return '<input class="cell' + (o.text ? ' text' : '') + '"' + (o.text ? ' dir="auto"' : '') + ' data-p="' + path + '"' + (i != null ? ' data-i="' + i + '"' : '') + ' data-t="' + (o.text ? 's' : 'n') + '"' +
       ' value="' + esc(o.text ? (v || '') : disp(v)) + '"' + (o.text ? '' : ' inputmode="decimal"') + (o.dis ? ' disabled' : '') + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + ' aria-label="' + esc(o.label || path) + '">';
   };
   const field = (label, path, v, o) => {
     o = o || {};
     if (o.type === 'check') return '<label class="field check"><input type="checkbox" data-p="' + path + '" data-t="b"' + (v ? ' checked' : '') + '>' + esc(label) + '</label>';
     if (o.options) return '<label class="field">' + esc(label) + '<select data-p="' + path + '" data-t="s">' + o.options.map(x => '<option value="' + esc(x[0]) + '"' + (String(v) === String(x[0]) ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select></label>';
-    return '<label class="field">' + esc(label) + '<input data-p="' + path + '" data-t="' + (o.text ? 's' : 'n') + '" value="' + esc(o.text ? (v || '') : o.plain ? (v == null ? '' : String(v)) : disp(v)) + '"' + (o.text ? '' : ' inputmode="decimal"') + '></label>';
+    return '<label class="field">' + esc(label) + '<input' + (o.text ? ' dir="auto"' : '') + ' data-p="' + path + '" data-t="' + (o.text ? 's' : 'n') + '" value="' + esc(o.text ? (v || '') : o.plain ? (v == null ? '' : String(v)) : disp(v)) + '"' + (o.text ? '' : ' inputmode="decimal"') + '></label>';
   };
   const select = (path, i, v, options, label) => '<select data-p="' + path + '"' + (i != null ? ' data-i="' + i + '"' : '') + ' data-t="s" aria-label="' + esc(label || path) + '">' +
     options.map(x => '<option value="' + esc(x[0]) + '"' + (String(v) === String(x[0]) ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>';
@@ -171,7 +174,8 @@
     yrs.addEventListener('pointermove', e => { if (dragging) pick(e); });
     ['pointerup', 'pointercancel'].forEach(n => yrs.addEventListener(n, () => { dragging = false; }));
     yrs.addEventListener('keydown', e => {
-      const k = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }[e.key];
+      const rtl = document.documentElement.dir === 'rtl'; // in Arabic the years run right to left
+      const k = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowDown: -1, ArrowUp: 1 }[e.key];
       if (k) { e.preventDefault(); setFocus(focusIdx() + k); }
       if (e.key === 'Home') { e.preventDefault(); setFocus(0); }
       if (e.key === 'End') { e.preventDefault(); setFocus(res.N - 1); }
@@ -216,14 +220,16 @@
     const checks = [];
     const co = (kind, icon, html) => '<div class="callout ' + kind + '"><b class="i">' + icon + '</b><div>' + html + '</div></div>';
     const badBS = allIdx().filter(i => Math.abs(V.check[i]) > 0.5).map(yl);
-    checks.push(badBS.length ? co('bad', '✕', 'Balance sheet does not balance in ' + badBS.join(', ') + '. Go to <button class="link" data-tab="spread">Company &amp; actuals</button> and check the inputs, or use “Other changes in retained earnings”.') : co('ok', '✓', 'Balance sheet balances in every year.'));
+    checks.push(badBS.length ? co('bad', '✕', L('Balance sheet does not balance in ' + badBS.join(', ') + '. Go to <button class="link" data-tab="spread">Company &amp; actuals</button> and check the inputs, or use “Other changes in retained earnings”.',
+      'الميزانية غير متوازنة في ' + badBS.join('، ') + '. انتقل إلى <button class="link" data-tab="spread">بيانات الشركة والفعلي</button> وراجع المدخلات، أو استخدم «تغيرات أخرى في الأرباح المحتجزة».')) : co('ok', '✓', 'Balance sheet balances in every year.'));
     const badCF = projIdx().filter(i => Math.abs(res.cf.reconcile[i]) > 0.5).map(yl);
-    if (badCF.length) checks.push(co('bad', '✕', 'Cash flow does not reconcile in ' + badCF.join(', ') + '.'));
+    if (badCF.length) checks.push(co('bad', '✕', L('Cash flow does not reconcile in ' + badCF.join(', ') + '.', 'التدفق النقدي غير مطابق في ' + badCF.join('، ') + '.')));
     const gapYears = projIdx().filter(i => V.fundingGap[i] > 0.5);
-    checks.push(gapYears.length ? co('warn', '!', 'The plan has a cash shortfall in ' + gapYears.map(yl).join(', ') + ' (peak ' + fmtN(Math.max.apply(null, gapYears.map(i => V.fundingGap[i]))) + '). Add a loan or size the credit line under <button class="link" data-tab="debt">Loans &amp; financing</button>.') : co('ok', '✓', 'No cash shortfall: surplus cash builds up as short-term investments.'));
+    checks.push(gapYears.length ? co('warn', '!', L('The plan has a cash shortfall in ' + gapYears.map(yl).join(', ') + ' (peak ' + fmtN(Math.max.apply(null, gapYears.map(i => V.fundingGap[i]))) + '). Add a loan or size the credit line under <button class="link" data-tab="debt">Loans &amp; financing</button>.',
+      'في الخطة عجز نقدي في ' + gapYears.map(yl).join('، ') + ' (الذروة ' + fmtN(Math.max.apply(null, gapYears.map(i => V.fundingGap[i]))) + '). أضف قرضًا أو حدّد حجم خط الائتمان في <button class="link" data-tab="debt">القروض والتمويل</button>.')) : co('ok', '✓', 'No cash shortfall: surplus cash builds up as short-term investments.'));
     res.covenants.forEach(c => {
       const fails = projIdx().filter(i => c.results[i] === false).map(yl);
-      checks.push(co(fails.length ? 'bad' : 'ok', fails.length ? '✕' : '✓', esc(c.label) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + (fails.length ? ' fails in ' + fails.join(', ') : ' passes in every forecast year')));
+      checks.push(co(fails.length ? 'bad' : 'ok', fails.length ? '✕' : '✓', esc(t(c.label)) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + (fails.length ? L(' fails in ' + fails.join(', '), ' لا يتحقق في ' + fails.join('، ')) : L(' passes in every forecast year', ' يتحقق في كل سنة متوقعة'))));
     });
     const story = SVReport.story(state, res).map(p => '<p class="story">' + p + '</p>').join('');
     const fi = focusIdx();
@@ -246,9 +252,9 @@
     const opex = Math.max(0, rev - cogs - Math.max(0, ebitda));
     const flows1 = [{ name: 'Cost of sales', value: cogs, kind: 'cost' }, { name: 'Operating costs', value: opex, kind: 'cost' }];
     const d = { revenue: rev, flows1, uses: [] };
-    if (ebitda <= 0.5) { d.note = 'Operating loss: costs exceed revenue before depreciation'; return d; }
+    if (ebitda <= 0.5) { d.note = t('Operating loss: costs exceed revenue before depreciation'); return d; }
     flows1.push({ name: 'EBITDA', value: ebitda, kind: 'cash' });
-    if (i === 0) { d.note = 'Cash uses start from the second year'; return d; }
+    if (i === 0) { d.note = t('Cash uses start from the second year'); return d; }
     const tax = Math.max(0, -V.currentTax[i]);
     const fin = Math.max(0, -(V.npbt[i] - V.ebit[i]));
     const inv = Math.max(0, -(cf.capex[i] + cf.chgIntang[i]));
@@ -256,7 +262,7 @@
     const fcf = cf.fcf[i];
     const uses = [{ name: 'Tax', value: tax, kind: 'use' }, { name: 'Interest & other', value: fin, kind: 'use' }, { name: 'Investment', value: inv, kind: 'use' }, { name: 'Working capital', value: wc, kind: 'use' }];
     if (fcf > 0.5) uses.push({ name: 'Free cash flow', value: fcf, kind: 'cash' });
-    else d.note = 'Cash shortfall ' + fmtN(fcf) + ' — uses exceed EBITDA';
+    else d.note = L('Cash shortfall ' + fmtN(fcf) + ' — uses exceed EBITDA', 'عجز نقدي ' + fmtN(fcf) + ' — الاستخدامات تتجاوز EBITDA');
     d.uses = uses.filter(u => u.value > 0.5);
     return d;
   }
@@ -309,7 +315,8 @@
     const toggle = '<label class="field check" style="padding:0"><input type="checkbox" id="showAllLines"' + (showAllLines ? ' checked' : '') + '>Show all ' + lines().length + ' lines' + (!showAllLines && hidden ? ' <small>(' + hidden + ' unused hidden)</small>' : '') + '</label>';
     const bad = hi.filter(i => Math.abs(res.V.check[i]) > 0.5);
     const status = bad.length
-      ? '<div class="callout bad"><b class="i">✕</b><div>The balance sheet does not balance in ' + bad.map(i => res.years[i]).join(', ') + ' (difference shown in the last row). Check the entries or use “Other changes in retained earnings”.</div></div>'
+      ? '<div class="callout bad"><b class="i">✕</b><div>' + L('The balance sheet does not balance in ' + bad.map(i => res.years[i]).join(', ') + ' (difference shown in the last row). Check the entries or use “Other changes in retained earnings”.',
+        'الميزانية غير متوازنة في ' + bad.map(i => res.years[i]).join('، ') + ' (الفرق ظاهر في الصف الأخير). راجع القيود أو استخدم «تغيرات أخرى في الأرباح المحتجزة».') + '</div></div>'
       : '<div class="callout ok"><b class="i">✓</b><div>All actual-year balance sheets balance.</div></div>';
     return card('Company settings', settings, '', 'How many years of history and forecast to show, and the currency and units you type amounts in.') +
       card('Actual financial statements', status + '<div style="height:10px"></div><div class="table-wrap tall"><table class="fin" id="spreadTable">' + yearHead('Line item (' + unitsTxt() + ')', hi) + '<tbody>' + rows + '</tbody></table></div>', toggle,
@@ -494,7 +501,8 @@
 
     const histDebt = V.debtCurrent[res.H - 1] + V.debtNonCurrent[res.H - 1];
     const tranTotal = (state.debt.existing || []).reduce((s, t) => s + num(t.cp0) + num(t.lt0), 0);
-    const recon = Math.abs(histDebt - tranTotal) > 0.5 ? '<p class="hint" style="color:var(--bad)">The ' + res.years[res.H - 1] + ' balance sheet shows ' + fmtN(histDebt) + ' of borrowings; the loans below total ' + fmtN(tranTotal) + '.</p>' : '';
+    const recon = Math.abs(histDebt - tranTotal) > 0.5 ? '<p class="hint" style="color:var(--bad)">' + L('The ' + res.years[res.H - 1] + ' balance sheet shows ' + fmtN(histDebt) + ' of borrowings; the loans below total ' + fmtN(tranTotal) + '.',
+      'تُظهر ميزانية ' + res.years[res.H - 1] + ' قروضًا بقيمة ' + fmtN(histDebt) + '؛ بينما يبلغ إجمالي القروض أدناه ' + fmtN(tranTotal) + '.') + '</p>' : '';
     return card('Funding position from the model', need, '', 'Each forecast year balances through a cash shortfall (financing needed) or surplus cash (invested short-term). Add a loan or credit line to close any shortfall.') +
       card('Existing loans', recon + (ex || '<p class="empty">No existing loans. Forecast borrowings are zero until you add one.</p>'),
         '<button class="small" data-cmd="tranchesFromSpread">Create from last year’s balances</button><button class="small" data-add="debt.existing">+ Add loan</button>',
@@ -764,13 +772,13 @@
   function addItem(list) {
     const id = SVStore.uid('r');
     if (list === 'segments') {
-      state.segments.push({ id, name: 'Product ' + (state.segments.length + 1), enabled: true, histVolume: [], histPrice: [], volume: { method: 'growth', values: blankArr() }, price: { method: 'growth', values: blankArr() }, cogsPct: blankArr() });
+      state.segments.push({ id, name: L('Product ', 'منتج ') + (state.segments.length + 1), enabled: true, histVolume: [], histPrice: [], volume: { method: 'growth', values: blankArr() }, price: { method: 'growth', values: blankArr() }, cogsPct: blankArr() });
     } else if (list === 'debt.existing') {
-      state.debt.existing.push({ id, name: 'Loan ' + (state.debt.existing.length + 1), rate: 0, cp0: 0, lt0: 0, years: 5, cp: blankArr() });
+      state.debt.existing.push({ id, name: L('Loan ', 'قرض ') + (state.debt.existing.length + 1), rate: 0, cp0: 0, lt0: 0, years: 5, cp: blankArr() });
     } else if (list === 'debt.leases') {
-      state.debt.leases.push({ id, name: 'Lease ' + (state.debt.leases.length + 1), pv0: 0, rate: 0, payment: blankArr(), exec: blankArr() });
+      state.debt.leases.push({ id, name: L('Lease ', 'عقد إيجار ') + (state.debt.leases.length + 1), pv0: 0, rate: 0, payment: blankArr(), exec: blankArr() });
     } else if (list === 'debt.newDebt') {
-      state.debt.newDebt.push({ id, name: 'New loan ' + (state.debt.newDebt.length + 1), rate: 0, draw: blankArr(), cp: blankArr() });
+      state.debt.newDebt.push({ id, name: L('New loan ', 'قرض جديد ') + (state.debt.newDebt.length + 1), rate: 0, draw: blankArr(), cp: blankArr() });
     } else if (list === 'covenants') {
       state.covenants.push({ id, metric: 'current', op: '>=', threshold: 1 });
     }
@@ -788,7 +796,7 @@
     if (b.dataset.stmt) { stmt = b.dataset.stmt; renderTab(); return; }
     if (b.dataset.addline) {
       const place = b.dataset.addline, id = SVStore.uid('L');
-      (state.customLines = state.customLines || []).push({ id, name: 'New ' + SV.CUSTOM_PLACES[place].title.replace(/\s*\(.*\)$/, '').toLowerCase(), place });
+      (state.customLines = state.customLines || []).push({ id, name: L('New ' + SV.CUSTOM_PLACES[place].title.replace(/\s*\(.*\)$/, '').toLowerCase(), 'بند جديد'), place });
       if (tab !== 'spread') { tab = 'spread'; try { localStorage.setItem('sv:tab', tab); } catch (x) { /* ignore */ } }
       changed(true);
       const inp = view.querySelector('[data-p="customLines.#' + id + '.name"]');
@@ -797,7 +805,7 @@
     }
     if (b.dataset.delline) {
       const id = b.dataset.delline, line = (state.customLines || []).find(c => c.id === id);
-      if (!line || !confirm('Remove the line “' + line.name + '” and its numbers?')) return;
+      if (!line || !confirm(L('Remove the line “' + line.name + '” and its numbers?', 'حذف البند «' + line.name + '» وأرقامه؟'))) return;
       state.customLines = state.customLines.filter(c => c.id !== id);
       delete state.hist['c_' + id]; delete state.assume['c_' + id];
       changed(true); return;
@@ -818,12 +826,12 @@
       const key = b.dataset.ramp, a = state.assume[key] || (state.assume[key] = { method: by()[key].def });
       const m = a.method || by()[key].def, unit = PCT_METHODS[m] ? '%' : m.indexOf('days') === 0 ? ' days' : '';
       const cur0 = a.values && a.values[0] !== '' && a.values[0] != null ? a.values[0] : '';
-      const s0 = prompt('Starting value for ' + res.years[res.H] + ' (' + METHODS[m] + ')' + (unit ? ', in' + unit : ''), cur0);
+      const s0 = prompt(L('Starting value for ' + res.years[res.H] + ' (' + METHODS[m] + ')' + (unit ? ', in' + unit : ''), 'القيمة الابتدائية لسنة ' + res.years[res.H] + ' (' + t(METHODS[m]) + ')'), cur0);
       if (s0 === null) return;
-      const st = prompt('Change per year (e.g. 0.5 adds 0.5' + unit + ' every year; use a negative number to step down)', '0');
+      const st = prompt(L('Change per year (e.g. 0.5 adds 0.5' + unit + ' every year; use a negative number to step down)', 'التغير في كل سنة (مثلًا 0.5 يضيف 0.5 كل سنة؛ استخدم رقمًا سالبًا للتخفيض)'), '0');
       if (st === null) return;
       const start = parseNum(s0), step = parseNum(st);
-      if (start === '' || step === '') { alert('Please enter numbers for both the starting value and the yearly change.'); return; }
+      if (start === '' || step === '') { alert(L('Please enter numbers for both the starting value and the yearly change.', 'من فضلك أدخل أرقامًا للقيمة الابتدائية والتغير السنوي.')); return; }
       a.method = m;
       a.values = new Array(P()).fill(0).map((_, k) => Math.round((start + step * k) * 10000) / 10000);
       changed(true); return;
@@ -837,8 +845,8 @@
     const cmd = b.dataset.cmd;
     if (cmd === 'pdf') { openReportDialog(); return; }
     if (cmd === 'makePdf') { makePdf(); return; }
-    if (cmd === 'demo' && confirm('Replace the current model with the fictional demo company?')) { state = SVStore.demo(); changed(true); }
-    if (cmd === 'blank' && confirm('Start a new blank model? The current one is replaced (export it first to keep a copy).')) { state = SVStore.blank(); tab = 'spread'; changed(true); }
+    if (cmd === 'demo' && confirm(L('Replace the current model with the fictional demo company?', 'استبدال النموذج الحالي بالشركة التجريبية الوهمية؟'))) { state = SVStore.demo(); changed(true); }
+    if (cmd === 'blank' && confirm(L('Start a new blank model? The current one is replaced (export it first to keep a copy).', 'بدء نموذج جديد فارغ؟ سيُستبدل النموذج الحالي (احفظه في ملف أولًا للاحتفاظ بنسخة).'))) { state = SVStore.blank(); tab = 'spread'; changed(true); }
     if (cmd === 'import') $('importFile').click();
     if (cmd === 'exportJson') SVStore.download(slug() + '.json', JSON.stringify(state, null, 2), 'application/json');
     if (cmd === 'exportCsv') exportCsv();
@@ -866,8 +874,8 @@
       const H = res.H - 1, V = res.V;
       const mk = (name, cp, lt) => ({ id: SVStore.uid('d'), name, rate: 0, cp0: Math.round(cp), lt0: Math.round(lt), years: 5, cp: new Array(P()).fill(0).map((_, k) => (k < 5 ? Math.round(lt / 5) : 0)) });
       const add = [];
-      if (V.debtCurrent[H] + V.debtNonCurrent[H] > 0) add.push(mk('Existing borrowings', V.debtCurrent[H], V.debtNonCurrent[H]));
-      if (!add.length) { alert('The last actual year has no borrowings to repay.'); return; }
+      if (V.debtCurrent[H] + V.debtNonCurrent[H] > 0) add.push(mk(L('Existing borrowings', 'القروض القائمة'), V.debtCurrent[H], V.debtNonCurrent[H]));
+      if (!add.length) { alert(L('The last actual year has no borrowings to repay.', 'لا توجد قروض في آخر سنة فعلية.')); return; }
       const rateGuess = -V.interest[H] / Math.max(1, SV.fundedDebt(V, H));
       add.forEach(t => { t.rate = Math.round(rateGuess * 1000) / 10; });
       state.debt.existing = state.debt.existing.concat(add);
@@ -879,7 +887,7 @@
     const f = e.target.files[0]; if (!f) return;
     const rd = new FileReader();
     rd.onload = () => {
-      try { state = SVStore.normalise(JSON.parse(rd.result)); changed(true); } catch (err) { alert('That file is not a valid model export: ' + err.message); }
+      try { state = SVStore.normalise(JSON.parse(rd.result)); changed(true); } catch (err) { alert(L('That file is not a valid model export: ', 'هذا الملف ليس نموذجًا محفوظًا صالحًا: ') + err.message); }
       e.target.value = '';
     };
     rd.readAsText(f);
@@ -934,17 +942,17 @@
     q = q.trim().toLowerCase();
     const out = [];
     const yr = q.match(/^(19|20)\d\d$/);
-    if (yr && res.years.indexOf(+q) >= 0) out.push(['Show the year ' + q, 'year', () => setFocus(res.years.indexOf(+q))]);
-    if (q) COMMANDS.forEach(c => { const hay = (c[0] + ' ' + c[3]).toLowerCase(); if (q.split(/\s+/).every(w => hay.indexOf(w) >= 0)) out.push(c); });
+    if (yr && res.years.indexOf(+q) >= 0) out.push([L('Show the year ', 'عرض سنة ') + q, 'year', () => setFocus(res.years.indexOf(+q))]);
+    if (q) COMMANDS.forEach(c => { const hay = (c[0] + ' ' + c[3] + ' ' + t(c[0])).toLowerCase(); if (q.split(/\s+/).every(w => hay.indexOf(w) >= 0)) out.push(c); });
     else COMMANDS.slice(0, 6).forEach(c => out.push(c));
     const items = out.slice(0, 6);
-    if (q) items.push(['Ask Claude: “' + cmdIn.value.trim() + '”', 'claude', () => window.SVAssistant && SVAssistant.ask(cmdIn.value.trim())]);
+    if (q) items.push([L('Ask Claude: “' + cmdIn.value.trim() + '”', 'اسأل Claude: «' + cmdIn.value.trim() + '»'), 'claude', () => window.SVAssistant && SVAssistant.ask(cmdIn.value.trim())]);
     return items;
   }
   function drawCmd() {
     cmdItems = cmdMatches(cmdIn.value);
     // a question reads better as a question to Claude than as a page jump
-    const looksLikeQuestion = /\?$|^(what|why|how|which|should|can|is|are|does|explain|compare|raise|lower|set|change|increase|reduce|add|make)\b/i.test(cmdIn.value.trim());
+    const looksLikeQuestion = /[?؟]$|^(what|why|how|which|should|can|is|are|does|explain|compare|raise|lower|set|change|increase|reduce|add|make)\b|^(ما|ماذا|لماذا|كيف|هل|أي|اشرح|قارن|ارفع|اخفض|غيّر|غير|زد|قلل|أضف|اجعل)/i.test(cmdIn.value.trim());
     cmdSel = looksLikeQuestion ? cmdItems.length - 1 : 0;
     const TAG = { page: 'Page', statement: 'Statement', command: 'Action', year: 'Year', claude: '✦' };
     cmdList.innerHTML = cmdItems.map((c, k) => '<div role="option" class="cmd-o' + (k === cmdSel ? ' on' : '') + (c[1] === 'claude' ? ' ai' : '') + '" data-k="' + k + '" aria-selected="' + (k === cmdSel) + '"><span>' + esc(c[0]) + '</span><small>' + TAG[c[1]] + '</small></div>').join('');

@@ -176,7 +176,7 @@
       '- If a request is ambiguous (for example which loan or which years), ask one short question instead of guessing.',
       '- Explain in plain language for a business reader; define jargon briefly when you use it. Be concise: short paragraphs or bullet points, and small tables only when they help.',
       '- Amounts are in the model\'s units (see the units field). Expenses and outflows are stored as negative numbers; present them naturally.',
-      '- Answer in the language the user writes in.',
+      '- Answer in the language the user writes in.' + (window.SVI18n && SVI18n.isAr ? ' The app is shown in Arabic, so reply in Arabic (Modern Standard Arabic, standard Arabic finance terms) unless the user writes in another language. Keep numbers in Western digits as the app shows them.' : ''),
       '- You give analysis of the user\'s own model, not personal investment advice.'
     ].join('\n');
   }
@@ -295,7 +295,7 @@
   function addBubble(role, html) {
     const d = document.createElement('div');
     d.className = 'as-msg ' + role;
-    d.innerHTML = '<div class="as-body">' + html + '</div>';
+    d.innerHTML = '<div class="as-body" data-noi18n>' + html + '</div>';
     $('asLog').appendChild(d);
     scrollDown();
     return d;
@@ -306,8 +306,9 @@
   }
   const TOOL_LABEL = { get_model_data: 'Read', update_assumptions: 'Changed forecast drivers', update_valuation_inputs: 'Changed valuation inputs', update_loan_terms: 'Changed loan terms', open_page: 'Opened page' };
   function noteTool(bubble, name, input, r) {
-    let what = TOOL_LABEL[name] || name;
-    if (name === 'get_model_data') what += ' ' + String(input.section || '').replace(/_/g, ' ');
+    const tr = window.SVI18n ? SVI18n.t : s => s;
+    let what = tr(TOOL_LABEL[name] || name);
+    if (name === 'get_model_data') what += ' ' + tr(String(input.section || '').replace(/_/g, ' '));
     if (name === 'open_page') what += ': ' + input.page;
     if (name === 'update_assumptions' && Array.isArray(input.changes)) what += ': ' + input.changes.map(c => c.line).join(', ');
     const tag = document.createElement('div');
@@ -322,7 +323,7 @@
   }
 
   // ------------------------------------------------------------------ panel
-  const QUICK = ['Summarise this model in plain words', 'What are the main risks for the bank?', 'Why is the value per share what it is?', 'Make sales growth 2 points lower every year', 'Is any covenant at risk?', 'Explain the cash flow in 2027'];
+  const QUICK = ['Summarise this model in plain words', 'What are the main risks for the business?', 'Why is the value per share what it is?', 'Make sales growth 2 points lower every year', 'Is any covenant at risk?', 'Explain the cash flow in 2027'];
   function build() {
     document.body.insertAdjacentHTML('beforeend',
       '<button class="as-fab" id="asFab" title="Ask Claude about this model"><span>✦</span> Ask Claude</button>' +

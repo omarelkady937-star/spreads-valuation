@@ -349,3 +349,35 @@ small.added { display: block; font-size: 11px; color: var(--accent); margin-left
 .dialog .opts label { display: flex; gap: 8px; align-items: center; }
 .dialog .field { align-items: stretch; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+
+/* ---------------------------------------------------------------- language button and Arabic (right to left) */
+.lang-btn { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; white-space: nowrap; }
+.lang-btn:hover { background: var(--surface-2); }
+html[dir="rtl"] .lang-btn .lang-en, html[dir="ltr"] .lang-btn .lang-ar, html:not([dir]) .lang-btn .lang-ar { display: none; }
+.lang-btn .lang-en { font-family: "Segoe UI", Tahoma, sans-serif; }
+html[dir="rtl"] { --font: "Segoe UI Variable Text", "Segoe UI", "Noto Sans Arabic", Tahoma, system-ui, sans-serif; --font-title: "Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, serif; }
+html[dir="rtl"] body { line-height: 1.6; }
+/* letter spacing breaks the joined Arabic script */
+html[dir="rtl"] * { letter-spacing: 0 !important; }
+html[dir="rtl"] .page-h h1 { font-weight: 700; }
+/* charts keep time running left to right */
+.chart svg, svg.spark { direction: ltr; }
+html[dir="rtl"] .model-name { margin-left: 0; margin-right: -6px; }
+html[dir="rtl"] .save-status { text-align: left; }
+html[dir="rtl"] .menu-list { right: auto; left: 0; }
+html[dir="rtl"] .menu-list button { text-align: right; }
+html[dir="rtl"] .yr-h { margin-left: 0; margin-right: auto; padding-left: 0; padding-right: 12px; }
+html[dir="rtl"] .nav-h { margin: 0 10px 0 4px; padding-left: 0; padding-right: 12px; border-left: none; border-right: 1px solid var(--border); }
+html[dir="rtl"] .card-h h2 { margin-right: 0; margin-left: auto; }
+html[dir="rtl"] .legend i { margin-right: 0; margin-left: 5px; }
+html[dir="rtl"] .tip-row b { margin-left: 0; margin-right: auto; padding-left: 0; padding-right: 12px; }
+html[dir="rtl"] table.fin th:first-child, html[dir="rtl"] table.fin td:first-child { text-align: right; left: auto; right: 0; }
+html[dir="rtl"] table.fin td select, html[dir="rtl"] table.fin input.text { text-align: right; }
+html[dir="rtl"] table.fin td input.cell:not(.text) { direction: ltr; }
+html[dir="rtl"] table.fin tr.section td .add-lines { margin-left: 0; margin-right: 14px; }
+html[dir="rtl"] small.added { margin-left: 0; margin-right: 6px; }
+html[dir="rtl"] .growth-row td:first-child { padding-left: 10px; padding-right: 24px; }
+html[dir="rtl"] .kv span:nth-child(even) { text-align: left; }
+html[dir="rtl"] .driver .di input { direction: ltr; }
+@media (max-width: 760px) { html[dir="rtl"] .menu-list { right: auto; left: -60px; } }

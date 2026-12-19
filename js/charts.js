@@ -250,7 +250,7 @@
     function label(x, y, name, value, cls, anchor) {
       var g = el('text', { x: x, y: y, class: 'rl ' + (cls || ''), 'text-anchor': anchor || 'start' }, svg);
       var a = el('tspan', { class: 'rl-n' }, g); a.textContent = name + ' ';
-      var b = el('tspan', { class: 'rl-v' }, g); b.textContent = fmt(value);
+      var b = el('tspan', { class: 'rl-v' }, g); b.textContent = '⁦' + fmt(value) + '⁩'; // isolated so Arabic names keep the number on the right
     }
     // left node
     var revH = d.revenue * scale1 + gap * (d.flows1.length - 1);

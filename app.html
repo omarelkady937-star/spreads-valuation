@@ -14,6 +14,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon-256.png">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <script src="js/i18n-ar.js"></script>
+  <script src="js/i18n.js"></script>
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/report.css">
   <link rel="stylesheet" href="css/assistant.css">
@@ -24,7 +26,7 @@
       <div class="brand">
         <a href="index.html" title="Home page"><img class="logo" src="assets/icon-256.png" alt="Spreads &amp; Valuation home" width="28" height="28"></a>
         <div class="brand-text">
-          <input id="company" class="model-name" aria-label="Company name" spellcheck="false">
+          <input id="company" class="model-name" aria-label="Company name" spellcheck="false" dir="auto">
           <span class="units" id="unitsLabel"></span>
         </div>
       </div>
@@ -36,6 +38,7 @@
       </div>
       <div class="toolbar">
         <span id="saveStatus" class="save-status" aria-live="polite"></span>
+        <button class="lang-btn" data-lang-switch title="Switch language"><span class="lang-en" lang="ar" data-noi18n>العربية</span><span class="lang-ar" lang="en" data-noi18n>English</span></button>
         <details class="menu">
           <summary>File</summary>
           <div class="menu-list" role="menu">

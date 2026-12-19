@@ -5,11 +5,12 @@
   let seq = 0;
   const uid = p => (p || 'x') + Date.now().toString(36) + (seq++).toString(36);
   const rep = (v, n) => new Array(n).fill(v);
+  const L = (en, ar) => (root.SVI18n ? root.SVI18n.L(en, ar) : en); // names for new and demo models in the chosen language
 
   function baseState(H, P, firstYear) {
     return {
       version: 2,
-      meta: { company: 'New company', currency: 'LE', units: "000's", firstYear, histYears: H, projYears: P },
+      meta: { company: L('New company', 'شركة جديدة'), currency: 'LE', units: "000's", firstYear, histYears: H, projYears: P },
       hist: { reOpening0: 0 },
       assume: {},
       useSegments: false,
@@ -25,7 +26,7 @@
   /** Fictional mid-sized manufacturer. History is generated so each balance sheet balances (cash is the balancing item). */
   function demo() {
     const H = 5, P = 10, s = baseState(H, P, 2021);
-    s.meta.company = 'Demo Industrial Co. (fictional)';
+    s.meta.company = L('Demo Industrial Co. (fictional)', 'شركة الصناعات التجريبية (بيانات وهمية)');
     const sales = [4200000, 4750000, 5300000, 6100000, 6800000];
     const pct = (a, p) => a.map((x, i) => Math.round(x * (Array.isArray(p) ? p[i] : p)));
     const cogs = pct(sales, [0.68, 0.67, 0.66, 0.66, 0.65]);
@@ -87,9 +88,9 @@
     s.fixedAssets.disposals.machinery = { proceeds: [0, 0, 20000, 0, 0, 0, 0, 0, 0, 0], gbv: [0, 0, 100000, 0, 0, 0, 0, 0, 0, 0], accDep: [0, 0, 90000, 0, 0, 0, 0, 0, 0, 0] };
 
     // ---- loans
-    s.debt.existing = [{ id: uid('d'), name: 'Bank term loan', rate: 18, cp0: 150000, lt0: 750000, cp: [150000, 150000, 150000, 150000, 150000, 0, 0, 0, 0, 0] }];
+    s.debt.existing = [{ id: uid('d'), name: L('Bank term loan', 'قرض بنكي لأجل'), rate: 18, cp0: 150000, lt0: 750000, cp: [150000, 150000, 150000, 150000, 150000, 0, 0, 0, 0, 0] }];
     s.debt.revolver = { rate: 19, balance: [240000, 240000, 200000, 150000, 100000, 0, 0, 0, 0, 0] };
-    s.debt.newDebt = [{ id: uid('n'), name: 'Expansion capex loan', rate: 17, draw: [0, 600000, 0, 0, 0, 0, 0, 0, 0, 0], cp: [0, 0, 0, 120000, 120000, 120000, 120000, 120000, 0, 0] }];
+    s.debt.newDebt = [{ id: uid('n'), name: L('Expansion capex loan', 'قرض توسعات رأسمالية'), rate: 17, draw: [0, 600000, 0, 0, 0, 0, 0, 0, 0, 0], cp: [0, 0, 0, 120000, 120000, 120000, 120000, 120000, 0, 0] }];
 
     s.covenants = [
       { id: uid('c'), metric: 'current', op: '>=', threshold: 1.2 },
@@ -100,7 +101,7 @@
 
   function blank() {
     const s = baseState(5, 10, new Date().getFullYear() - 5);
-    s.meta.company = 'New company';
+    s.meta.company = L('New company', 'شركة جديدة');
     return s;
   }
 

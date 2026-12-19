@@ -12,7 +12,7 @@
     if (raw) {
       const name = (JSON.parse(raw).meta || {}).company;
       if (name) {
-        $('ctaMain').textContent = 'Continue “' + name + '” →';
+        $('ctaMain').textContent = window.SVI18n && SVI18n.isAr ? 'تابع «' + name + '» ←' : 'Continue “' + name + '” →';
         $('ctaNote').textContent = 'Your model is saved in this browser. You can start a new one from the File menu.';
       }
     }

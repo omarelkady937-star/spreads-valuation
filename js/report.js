@@ -2,6 +2,9 @@
    where "Save as PDF" produces the file. Also exposes the plain-language summary used on the Overview page. */
 (function (root) {
   'use strict';
+  // English / Arabic: L(en, ar) picks the sentence for the chosen language (js/i18n.js)
+  const L = (en, ar) => (root.SVI18n ? root.SVI18n.L(en, ar) : en);
+  const tt = s => (root.SVI18n ? root.SVI18n.t(s) : s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtN = v => { if (!isFinite(v)) return '–'; const r = Math.round(v); if (r === 0) return '–'; const s = Math.abs(r).toLocaleString('en-US'); return r < 0 ? '(' + s + ')' : s; };
   const pct = v => (isFinite(v) ? (v * 100).toFixed(1) + '%' : 'n/a');
@@ -12,9 +15,9 @@
   const big = v => {
     if (!isFinite(v)) return 'n/a';
     const a = Math.abs(v) * unitScale, s = v < 0 ? '−' : '';
-    if (a >= 1e9) return s + (a / 1e9).toFixed(a >= 1e10 ? 1 : 2) + ' bn';
-    if (a >= 1e6) return s + (a / 1e6).toFixed(1) + ' m';
-    if (a >= 1e3) return s + (a / 1e3).toFixed(1) + ' k';
+    if (a >= 1e9) return s + (a / 1e9).toFixed(a >= 1e10 ? 1 : 2) + L(' bn', ' مليار');
+    if (a >= 1e6) return s + (a / 1e6).toFixed(1) + L(' m', ' مليون');
+    if (a >= 1e3) return s + (a / 1e3).toFixed(1) + L(' k', ' ألف');
     return s + Math.round(a).toLocaleString('en-US');
   };
 
@@ -61,26 +64,39 @@
     const peakGap = Math.max.apply(null, V.fundingGap.slice(H));
     const gapYear = y[H + V.fundingGap.slice(H).indexOf(peakGap)];
     const out = [];
-    out.push('Revenue is projected to grow from <b>' + cur + ' ' + big(s0) + '</b> in ' + y[H - 1] + ' to <b>' + cur + ' ' + big(s1) + '</b> in ' + y[N - 1] +
-      ', an average of <b>' + pct(cagr) + ' a year</b>. The EBITDA margin moves from ' + pct(m0) + ' to <b>' + pct(m1) + '</b>' +
-      (isFinite(m0) && isFinite(m1) ? (m1 > m0 + 0.002 ? ' (improving)' : m1 < m0 - 0.002 ? ' (declining)' : ' (broadly stable)') : '') + '.');
+    const amt = v => '<b>' + cur + ' ' + big(v) + '</b>';
+    const trend = isFinite(m0) && isFinite(m1) ? (m1 > m0 + 0.002 ? L(' (improving)', ' (في تحسن)') : m1 < m0 - 0.002 ? L(' (declining)', ' (في تراجع)') : L(' (broadly stable)', ' (مستقر تقريبًا)')) : '';
+    out.push(L('Revenue is projected to grow from ' + amt(s0) + ' in ' + y[H - 1] + ' to ' + amt(s1) + ' in ' + y[N - 1] +
+      ', an average of <b>' + pct(cagr) + ' a year</b>. The EBITDA margin moves from ' + pct(m0) + ' to <b>' + pct(m1) + '</b>' + trend + '.',
+      'من المتوقع أن تنمو الإيرادات من ' + amt(s0) + ' في ' + y[H - 1] + ' إلى ' + amt(s1) + ' في ' + y[N - 1] +
+      '، بمتوسط <b>' + pct(cagr) + ' سنويًا</b>. ويتحرك هامش EBITDA من ' + pct(m0) + ' إلى <b>' + pct(m1) + '</b>' + trend + '.'));
     out.push(peakGap > 0.5
-      ? 'The plan needs <b>additional funding</b>: the cash shortfall peaks at <b>' + cur + ' ' + big(peakGap) + '</b> in ' + gapYear + '.'
-      : 'The plan is <b>self-funding</b>: no extra financing is required, and surplus cash builds to ' + cur + ' ' + big(V.excessSec[N - 1] + V.cash[N - 1]) + ' by ' + y[N - 1] + '.');
+      ? L('The plan needs <b>additional funding</b>: the cash shortfall peaks at ' + amt(peakGap) + ' in ' + gapYear + '.',
+        'تحتاج الخطة إلى <b>تمويل إضافي</b>: يبلغ العجز النقدي ذروته عند ' + amt(peakGap) + ' في ' + gapYear + '.')
+      : L('The plan is <b>self-funding</b>: no extra financing is required, and surplus cash builds to ' + cur + ' ' + big(V.excessSec[N - 1] + V.cash[N - 1]) + ' by ' + y[N - 1] + '.',
+        'الخطة <b>ممولة ذاتيًا</b>: لا حاجة إلى تمويل إضافي، ويتراكم فائض النقد ليصل إلى ' + cur + ' ' + big(V.excessSec[N - 1] + V.cash[N - 1]) + ' بحلول ' + y[N - 1] + '.'));
     const fails = [];
-    res.covenants.forEach(c => { for (let i = H; i < N; i++) if (c.results[i] === false) { fails.push(c.label); break; } });
-    if (res.covenants.length) out.push(fails.length ? '<b>Loan covenant warning:</b> ' + esc(fails.join(', ')) + ' fail' + (fails.length === 1 ? 's' : '') + ' in at least one forecast year.' : 'All ' + res.covenants.length + ' loan covenant tests pass in every forecast year.');
-    out.push('The DCF (WACC <b>' + pct(d.wacc) + '</b>, ' + (d.terminal === 'exit' ? 'exit at ' + d.exitMultiple.toFixed(1) + 'x EBITDA' : 'long-term growth ' + pct(d.g)) + ') values the business at an enterprise value of <b>' + cur + ' ' + big(d.ev) +
-      '</b> and the equity at <b>' + cur + ' ' + big(d.bridge.equity) + '</b>' + (isFinite(d.perShare) ? ', or <b>' + cur + ' ' + d.perShare.toFixed(2) + ' per share</b>' : '') +
+    res.covenants.forEach(c => { for (let i = H; i < N; i++) if (c.results[i] === false) { fails.push(tt(c.label)); break; } });
+    if (res.covenants.length) out.push(fails.length
+      ? L('<b>Loan covenant warning:</b> ' + esc(fails.join(', ')) + ' fail' + (fails.length === 1 ? 's' : '') + ' in at least one forecast year.',
+        '<b>تحذير من شروط القروض:</b> لا يتحقق ' + esc(fails.join('، ')) + ' في سنة متوقعة واحدة على الأقل.')
+      : L('All ' + res.covenants.length + ' loan covenant tests pass in every forecast year.', 'تتحقق جميع اختبارات شروط القروض (' + res.covenants.length + ') في كل سنة متوقعة.'));
+    const term = d.terminal === 'exit' ? L('exit at ' + d.exitMultiple.toFixed(1) + 'x EBITDA', 'مضاعف خروج ' + d.exitMultiple.toFixed(1) + 'x EBITDA') : L('long-term growth ' + pct(d.g), 'نمو طويل الأجل ' + pct(d.g));
+    out.push(L('The DCF (WACC <b>' + pct(d.wacc) + '</b>, ' + term + ') values the business at an enterprise value of ' + amt(d.ev) +
+      ' and the equity at ' + amt(d.bridge.equity) + (isFinite(d.perShare) ? ', or <b>' + cur + ' ' + d.perShare.toFixed(2) + ' per share</b>' : '') +
       (isFinite(d.upside) ? ' — ' + (d.upside >= 0 ? '<b>' + pct(d.upside) + ' above</b>' : '<b>' + pct(-d.upside) + ' below</b>') + ' the current price of ' + d.price.toFixed(2) + '.' : '.') +
-      ' The terminal value accounts for ' + pct(d.tvShare) + ' of the enterprise value.');
+      ' The terminal value accounts for ' + pct(d.tvShare) + ' of the enterprise value.',
+      'يقدّر نموذج التدفقات النقدية المخصومة (WACC <b>' + pct(d.wacc) + '</b>، ' + term + ') قيمة المنشأة بمبلغ ' + amt(d.ev) +
+      ' وقيمة حقوق الملكية بمبلغ ' + amt(d.bridge.equity) + (isFinite(d.perShare) ? '، أي <b>' + cur + ' ' + d.perShare.toFixed(2) + ' للسهم</b>' : '') +
+      (isFinite(d.upside) ? ' — ' + (d.upside >= 0 ? '<b>أعلى بنسبة ' + pct(d.upside) + '</b>' : '<b>أقل بنسبة ' + pct(-d.upside) + '</b>') + ' من السعر الحالي البالغ ' + d.price.toFixed(2) + '.' : '.') +
+      ' وتمثل القيمة النهائية ' + pct(d.tvShare) + ' من قيمة المنشأة.'));
     return out;
   }
 
   function issues(res) {
     const V = res.V, list = [];
-    for (let i = 0; i < res.N; i++) if (Math.abs(V.check[i]) > 0.5) list.push('Balance sheet does not balance in ' + res.years[i]);
-    for (let i = res.H; i < res.N; i++) if (Math.abs(res.cf.reconcile[i]) > 0.5) list.push('Cash flow does not reconcile in ' + res.years[i]);
+    for (let i = 0; i < res.N; i++) if (Math.abs(V.check[i]) > 0.5) list.push(L('Balance sheet does not balance in ', 'الميزانية غير متوازنة في ') + res.years[i]);
+    for (let i = res.H; i < res.N; i++) if (Math.abs(res.cf.reconcile[i]) > 0.5) list.push(L('Cash flow does not reconcile in ', 'التدفق النقدي غير مطابق في ') + res.years[i]);
     return list;
   }
 
@@ -91,7 +107,7 @@
     const SV = root.SV, V = res.V, H = res.H, N = res.N, d = res.dcf, cur = state.meta.currency || '', units = ((state.meta.currency || '') + ' ' + (state.meta.units || '')).trim();
     const idx = o.years === 'all' || H + res.P <= 13 ? range(0, N) : range(Math.max(0, H - 2), N);
     const yl = i => res.years[i] + (i < H ? 'A' : 'E');
-    const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const today = new Date().toLocaleDateString(L('en-GB', 'ar-EG-u-nu-latn'), { day: 'numeric', month: 'long', year: 'numeric' });
     const company = state.meta.company || 'Company';
     const head = (first) => '<thead><tr><th>' + esc(first) + '</th>' + idx.map(i => '<th class="' + (i < H ? 'a' : '') + '">' + yl(i) + '</th>').join('') + '</tr></thead>';
     const tr = (label, vals, cls, f) => '<tr class="' + (cls || '') + '"><td>' + esc(label) + '</td>' + idx.map(i => { const v = vals[i]; return '<td class="' + (i < H ? 'a' : '') + (isFinite(v) && Math.round(v) < 0 && !f ? ' neg' : '') + '">' + (f ? f(v) : fmtN(v)) + '</td>'; }).join('') + '</tr>';
@@ -111,10 +127,11 @@
       const probs = issues(res);
       pages.push('<section class="r-page r-cover">' +
         '<div class="r-title"><div class="r-kicker">Financial model &amp; valuation report</div><h1>' + esc(company) + '</h1>' +
-        '<p class="r-meta">Prepared ' + esc(today) + (o.preparedBy ? ' by ' + esc(o.preparedBy) : '') + ' · Actual ' + res.years[0] + '–' + res.years[H - 1] + ' · Forecast ' + res.years[H] + '–' + res.years[N - 1] + ' · Amounts in ' + esc(units) + '</p></div>' +
+        '<p class="r-meta">' + L('Prepared ' + esc(today) + (o.preparedBy ? ' by ' + esc(o.preparedBy) : '') + ' · Actual ' + res.years[0] + '–' + res.years[H - 1] + ' · Forecast ' + res.years[H] + '–' + res.years[N - 1] + ' · Amounts in ' + esc(units),
+          'أُعدّ في ' + esc(today) + (o.preparedBy ? ' بواسطة ' + esc(o.preparedBy) : '') + ' · فعلي ' + res.years[0] + '–' + res.years[H - 1] + ' · متوقع ' + res.years[H] + '–' + res.years[N - 1] + ' · المبالغ بـ' + esc(units)) + '</p></div>' +
         '<div class="r-tiles">' + tiles.map(t => '<div class="r-tile"><div class="k">' + esc(t[0]) + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div>' +
         '<h3>Summary</h3>' + story(state, res).map(p => '<p class="r-story">' + p + '</p>').join('') +
-        '<div class="r-checks ' + (probs.length ? 'bad' : 'ok') + '">' + (probs.length ? '⚠ Model checks: ' + esc(probs.join('; ')) : '✓ Model checks passed: the balance sheet balances in every year and the projected cash flow reconciles to the change in cash.') + '</div>' +
+        '<div class="r-checks ' + (probs.length ? 'bad' : 'ok') + '">' + (probs.length ? L('⚠ Model checks: ', '⚠ فحوص النموذج: ') + esc(probs.join(L('; ', '؛ '))) : L('✓ Model checks passed: the balance sheet balances in every year and the projected cash flow reconciles to the change in cash.', '✓ اجتازت فحوص النموذج: الميزانية متوازنة في كل سنة والتدفق النقدي المتوقع يطابق التغير في النقدية.')) + '</div>' +
         '<h3>Key figures</h3><table class="r-tbl r-small">' + head(units) + '<tbody>' +
         tr('Revenue', V.sales) + tr('Revenue growth', res.ratios.salesGrowth, '', pct) + tr('EBITDA margin', res.ratios.ebitdaPct, '', pct) + tr('Net profit', V.npaui, 'b') +
         tr('Net debt / EBITDA (negative = net cash)', res.ratios.netDebtEbitda, '', v => fmtR(v, 'x')) + tr('Free cash flow', res.cf.fcf) + tr('Financing needed', V.fundingGap) + '</tbody></table>' +
@@ -136,8 +153,10 @@
       const v = state.valuation;
       pages.push('<section class="r-page">' + pageHead('Key forecast assumptions', 'Drivers entered for each forecast year. Lines held at their last actual value are not listed.') +
         '<table class="r-tbl r-small"><thead><tr><th>Line item</th><th>Method</th>' + range(H, N).map(i => '<th>' + yl(i) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table>' +
-        '<p class="r-note">Valuation inputs: risk-free ' + v.rf + '%, beta ' + v.beta + ', equity risk premium ' + v.erp + '%' + (+v.crp ? ', country premium ' + v.crp + '%' : '') + (+v.sizePrem ? ', specific premium ' + v.sizePrem + '%' : '') +
-        ', pre-tax cost of debt ' + v.costDebt + '%, tax ' + v.taxRate + '%, target debt/capital ' + v.debtWeight + '%.</p></section>');
+        '<p class="r-note">' + L('Valuation inputs: risk-free ' + v.rf + '%, beta ' + v.beta + ', equity risk premium ' + v.erp + '%' + (+v.crp ? ', country premium ' + v.crp + '%' : '') + (+v.sizePrem ? ', specific premium ' + v.sizePrem + '%' : '') +
+        ', pre-tax cost of debt ' + v.costDebt + '%, tax ' + v.taxRate + '%, target debt/capital ' + v.debtWeight + '%.',
+        'مدخلات التقييم: العائد الخالي من المخاطر ' + v.rf + '%، بيتا ' + v.beta + '، علاوة مخاطر حقوق الملكية ' + v.erp + '%' + (+v.crp ? '، علاوة مخاطر الدولة ' + v.crp + '%' : '') + (+v.sizePrem ? '، علاوة مخاطر خاصة ' + v.sizePrem + '%' : '') +
+        '، تكلفة الدين قبل الضريبة ' + v.costDebt + '%، الضريبة ' + v.taxRate + '%، نسبة الدين المستهدفة إلى رأس المال ' + v.debtWeight + '%.') + '</p></section>');
     }
 
     const stmtTable = (secs) => secs.map(sec => {
@@ -224,7 +243,8 @@
     host.classList.add('ready');
     renderCharts(state, res);
     const title = document.title;
-    document.title = company + ' - Financial model report';
+    document.title = company + L(' - Financial model report', ' - تقرير النموذج المالي');
+    if (root.SVI18n) root.SVI18n.apply(host);
     if (o.noPrint) return; // used for automated PDF rendering (app.html#report)
     const done = () => { document.title = title; host.classList.remove('ready'); host.innerHTML = ''; window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);

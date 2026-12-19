@@ -63,3 +63,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 20px; display: block; }
   .s-card { padding: 14px 12px; }
   .s-lead { font-size: 16px; }
 }
+
+/* Arabic (right to left) */
+html[dir="rtl"] .s-links { margin-left: 0; margin-right: auto; }
+html[dir="rtl"] .s-hero h1 { line-height: 1.25; }

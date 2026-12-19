@@ -53,3 +53,14 @@ body.as-open .content { margin-right: min(420px, 100vw); }
   .as-quick button { flex: none; }
 }
 @media print { .as-fab, .as-panel { display: none !important; } }
+
+/* Arabic (right to left): the button and panel sit on the left */
+html[dir="rtl"] .as-fab { right: auto; left: max(22px, env(safe-area-inset-left, 0px)); }
+html[dir="rtl"] .as-panel { right: auto; left: 0; border-left: none; border-right: 1px solid var(--border); box-shadow: 10px 0 30px rgba(0,0,0,.12); }
+html[dir="rtl"] body.as-open .content { margin-right: auto; margin-left: min(420px, 100vw); }
+@media (max-width: 1100px) { html[dir="rtl"] body.as-open .content { margin-left: 0; } }
+html[dir="rtl"] .as-msg.assistant .as-body ul, html[dir="rtl"] .as-msg.assistant .as-body ol { padding-left: 0; padding-right: 20px; }
+html[dir="rtl"] .as-msg th:first-child, html[dir="rtl"] .as-msg td:first-child { text-align: right; }
+html[dir="rtl"] .as-msg th, html[dir="rtl"] .as-msg td { text-align: left; }
+html[dir="rtl"] .as-caret { margin-left: 0; margin-right: 2px; }
+.as-body { unicode-bidi: plaintext; }
