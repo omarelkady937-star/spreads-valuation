@@ -225,7 +225,7 @@
     renderCharts(state, res);
     const title = document.title;
     document.title = company + ' - Financial model report';
-    if (o.noPrint) return; // used for automated PDF rendering (index.html#report)
+    if (o.noPrint) return; // used for automated PDF rendering (app.html#report)
     const done = () => { document.title = title; host.classList.remove('ready'); host.innerHTML = ''; window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     setTimeout(() => window.print(), 50);

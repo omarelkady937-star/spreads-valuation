@@ -9,7 +9,8 @@
   const C = BudgetCharts;
   let state = SVStore.load(), res = null, stmt = 'is', hideEmpty = true;
   let tab = 'dashboard', assumeMode = 'simple', showAllLines = false, showGrowth = true;
-  try { tab = localStorage.getItem('sv:tab') || 'dashboard'; assumeMode = localStorage.getItem('sv:assumeMode') || 'simple'; } catch (e) { /* ignore */ }
+  let focusYear = null; // the year the year strip, top figures and cash river show
+  try { tab = localStorage.getItem('sv:tab') || 'dashboard'; assumeMode = localStorage.getItem('sv:assumeMode') || 'simple'; focusYear = +localStorage.getItem('sv:focusYear') || null; } catch (e) { /* ignore */ }
   const $ = id => document.getElementById(id);
   const view = $('view');
 
@@ -89,7 +90,8 @@
     options.map(x => '<option value="' + esc(x[0]) + '"' + (String(v) === String(x[0]) ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>';
   const hcls = i => (i < res.H ? ' class="h"' : '');
   function yearHead(first, idxs, extra) {
-    return '<thead><tr><th>' + esc(first) + '</th>' + (extra || '') + idxs.map(i => '<th' + hcls(i) + '>' + yl(i) + '</th>').join('') + '</tr></thead>';
+    const f = focusIdx();
+    return '<thead><tr><th>' + esc(first) + '</th>' + (extra || '') + idxs.map(i => '<th class="' + (i < res.H ? 'h' : '') + (i === f ? ' fy' : '') + '">' + yl(i) + '</th>').join('') + '</tr></thead>';
   }
   const range = (a, b) => { const r = []; for (let i = a; i < b; i++) r.push(i); return r; };
   const projIdx = () => range(res.H, res.N);
@@ -101,8 +103,9 @@
   // ------------------------------------------------------------ summary bar, sidebar status
   const tileHtml = (t, cls) => '<div class="' + cls + '"><div class="k">' + esc(t[0]) + '</div><div class="v">' + t[1] + '</div><div class="s ' + t[3] + '">' + esc(t[2]) + '</div></div>';
   function renderKPIs() {
-    const tiles = allTiles();
-    $('kpis').innerHTML = [0, 1, 5, 7].map(k => tileHtml(tiles[k], 'kpi')).join('');
+    renderYears();
+    $('kpis').innerHTML = topTiles().map(t => '<div class="kpi"><div class="k">' + esc(t.k) + '</div><div class="v">' + t.v + '</div>' +
+      '<div class="kpi-f"><span class="s ' + (t.cls || '') + '">' + esc(t.s) + '</span>' + (t.spark || '') + '</div></div>').join('');
     $('unitsLabel').textContent = unitsTxt() ? 'Amounts in ' + unitsTxt() : '';
     // sidebar status markers
     const V = res.V, H = res.H, N = res.N;
@@ -118,6 +121,63 @@
     });
     void N;
   }
+  // ------------------------------------------------------------ focus year strip and top figures
+  function focusIdx() {
+    if (!res) return 0;
+    const k = res.years.indexOf(focusYear);
+    return k >= 0 ? k : Math.min(res.H, res.N - 1);
+  }
+  function setFocus(i) {
+    i = Math.max(0, Math.min(res.N - 1, i));
+    if (i === focusIdx()) return;
+    focusYear = res.years[i];
+    try { localStorage.setItem('sv:focusYear', focusYear); } catch (e) { /* ignore */ }
+    renderKPIs();
+    if (tab === 'dashboard' || tab === 'statements' || tab === 'ratios') renderTab();
+  }
+  function renderYears() {
+    const f = focusIdx();
+    const yrs = $('years');
+    yrs.innerHTML = res.years.map((y, i) => '<button type="button" tabindex="-1" data-fy="' + i + '" class="yr' + (i < res.H ? ' a' : '') + (i === f ? ' on' : '') + '">' +
+      String(y).slice(-2) + (i < res.H ? 'A' : 'E') + '</button>').join('') + '<span class="yr-h">Drag to move through the years</span>';
+    yrs.setAttribute('aria-valuemin', res.years[0]); yrs.setAttribute('aria-valuemax', res.years[res.N - 1]);
+    yrs.setAttribute('aria-valuenow', res.years[f]); yrs.setAttribute('aria-valuetext', yl(f));
+    const on = yrs.querySelector('.yr.on');
+    if (on && yrs.scrollWidth > yrs.clientWidth && (on.offsetLeft < yrs.scrollLeft || on.offsetLeft + on.offsetWidth > yrs.scrollLeft + yrs.clientWidth)) yrs.scrollLeft = on.offsetLeft - (yrs.clientWidth - on.offsetWidth) / 2;
+  }
+  function topTiles() {
+    const V = res.V, R = res.ratios, d = res.dcf, i = focusIdx(), H = res.H, S = C.spark;
+    const ebitda = V.ebit.map((e, k) => e - V.depOpex[k] - V.otherAmort[k]);
+    let issues = 0;
+    for (let k = 0; k < res.N; k++) { if (Math.abs(V.check[k]) > 0.5) issues++; if (k >= H && Math.abs(res.cf.reconcile[k]) > 0.5) issues++; }
+    const covFail = res.covenants.some(c => projIdx().some(k => c.results[k] === false));
+    const gap = V.fundingGap[i] > 0.5;
+    const g = R.salesGrowth[i];
+    return [
+      { k: 'Value per share', v: perShare(d.perShare), s: isFinite(d.upside) ? (d.upside >= 0 ? '▲ ' : '▼ ') + pct1(Math.abs(d.upside)) + ' vs price' : 'add share price & shares', cls: isFinite(d.upside) ? (d.upside >= 0 ? 'good' : 'bad') : '' },
+      { k: 'Revenue ' + yl(i), v: fmtN(V.sales[i]), s: isFinite(g) ? (g >= 0 ? '+' : '') + pct1(g) + ' growth' : 'first year', spark: S(V.sales, H) },
+      { k: 'EBITDA margin', v: pct1(R.ebitdaPct[i]), s: fmtN(ebitda[i]) + ' EBITDA', spark: S(R.ebitdaPct, H) },
+      { k: 'Free cash flow', v: fmtN(res.cf.fcf[i]), s: gap ? 'needs ' + fmtN(V.fundingGap[i]) + ' financing' : 'after capex', cls: gap ? 'bad' : '', spark: S(res.cf.fcf.map(x => (isFinite(x) ? x : NaN)), H) },
+      { k: 'Cash cycle', v: isFinite(R.ccc[i]) ? Math.round(R.ccc[i]) + ' days' : 'n/a', s: Math.round(R.arDays[i]) + ' + ' + Math.round(R.invDays[i]) + ' − ' + Math.round(R.apDays[i]) + ' days', spark: S(R.ccc, H) },
+      { k: 'Model health', v: issues ? issues + ' issue' + (issues > 1 ? 's' : '') : 'Balanced', s: issues ? 'see the checks on Overview' : covFail ? 'a loan covenant fails' : 'all checks pass', cls: issues || covFail ? 'bad' : 'good' }
+    ];
+  }
+  // drag, tap or use the arrow keys on the year strip
+  (function yearStrip() {
+    const yrs = $('years');
+    let dragging = false;
+    const pick = e => { const b = document.elementFromPoint(e.clientX, e.clientY); const y = b && b.closest && b.closest('[data-fy]'); if (y) setFocus(+y.dataset.fy); };
+    yrs.addEventListener('pointerdown', e => { dragging = true; try { yrs.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } pick(e); });
+    yrs.addEventListener('pointermove', e => { if (dragging) pick(e); });
+    ['pointerup', 'pointercancel'].forEach(n => yrs.addEventListener(n, () => { dragging = false; }));
+    yrs.addEventListener('keydown', e => {
+      const k = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }[e.key];
+      if (k) { e.preventDefault(); setFocus(focusIdx() + k); }
+      if (e.key === 'Home') { e.preventDefault(); setFocus(0); }
+      if (e.key === 'End') { e.preventDefault(); setFocus(res.N - 1); }
+    });
+  })();
+
   function allTiles() {
     const d = res.dcf, V = res.V, H = res.H, N = res.N, P = res.P;
     const cagr = Math.pow(V.sales[N - 1] / V.sales[H - 1], 1 / P) - 1;
@@ -166,8 +226,12 @@
       checks.push(co(fails.length ? 'bad' : 'ok', fails.length ? '✕' : '✓', esc(c.label) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + (fails.length ? ' fails in ' + fails.join(', ') : ' passes in every forecast year')));
     });
     const story = SVReport.story(state, res).map(p => '<p class="story">' + p + '</p>').join('');
-    return card('What the model says', '<div class="stack">' + story + '</div>', '<button class="small" data-cmd="pdf">Create PDF report</button>') +
-      card('Key figures', '<div class="tiles">' + allTiles().map(t => tileHtml(t, 'tile')).join('') + '</div>') +
+    const fi = focusIdx();
+    return card('Where the money goes · ' + yl(fi), '<div class="chart river-wrap" id="chRiver"></div>',
+        '<div class="legend"><span><i style="background:var(--river-in)"></i>Revenue</span><span><i style="background:var(--river-cost)"></i>Costs</span><span><i style="background:var(--river-cash)"></i>Cash</span><span><i style="background:var(--river-use)"></i>Uses of cash</span></div>',
+        'Follow each year’s revenue through costs to the cash that is left. Move the year strip above to see another year. Hover a stream for its value.') +
+      card('What the model says', '<div class="stack">' + story + '</div>', '<button class="small" data-cmd="pdf">Create PDF report</button>') +
+      card('Valuation &amp; checks', '<div class="tiles">' + allTiles().map(t => tileHtml(t, 'tile')).join('') + '</div>') +
       '<div class="grid-2">' +
       '<div class="span-2">' + card('Revenue, EBITDA and net profit', '<div class="chart" id="chRev"></div>', '<div class="legend" id="lgRev"></div>', 'Lighter bars are actual years; the rest are forecasts. Tap or hover for values.') + '</div>' +
       card('Free cash flow to firm (forecast)', '<div class="chart" id="chFcff"></div>', '', 'Cash the business generates after tax and investment, before financing. This is what the valuation discounts.') +
@@ -175,8 +239,30 @@
       '<div class="span-2">' + card('Checks &amp; loan covenants', '<div class="stack">' + checks.join('') + '</div>') + '</div>' +
       '</div>';
   }
+  function riverData(i) {
+    const V = res.V, cf = res.cf;
+    const rev = Math.max(0, V.sales[i]), cogs = Math.max(0, -V.cogs[i]);
+    const ebitda = V.ebit[i] - V.depOpex[i] - V.otherAmort[i];
+    const opex = Math.max(0, rev - cogs - Math.max(0, ebitda));
+    const flows1 = [{ name: 'Cost of sales', value: cogs, kind: 'cost' }, { name: 'Operating costs', value: opex, kind: 'cost' }];
+    const d = { revenue: rev, flows1, uses: [] };
+    if (ebitda <= 0.5) { d.note = 'Operating loss: costs exceed revenue before depreciation'; return d; }
+    flows1.push({ name: 'EBITDA', value: ebitda, kind: 'cash' });
+    if (i === 0) { d.note = 'Cash uses start from the second year'; return d; }
+    const tax = Math.max(0, -V.currentTax[i]);
+    const fin = Math.max(0, -(V.npbt[i] - V.ebit[i]));
+    const inv = Math.max(0, -(cf.capex[i] + cf.chgIntang[i]));
+    const wc = Math.max(0, -cf.chgWC[i]);
+    const fcf = cf.fcf[i];
+    const uses = [{ name: 'Tax', value: tax, kind: 'use' }, { name: 'Interest & other', value: fin, kind: 'use' }, { name: 'Investment', value: inv, kind: 'use' }, { name: 'Working capital', value: wc, kind: 'use' }];
+    if (fcf > 0.5) uses.push({ name: 'Free cash flow', value: fcf, kind: 'cash' });
+    else d.note = 'Cash shortfall ' + fmtN(fcf) + ' — uses exceed EBITDA';
+    d.uses = uses.filter(u => u.value > 0.5);
+    return d;
+  }
   function afterDashboard() {
     const V = res.V, idx = allIdx();
+    C.cashRiver($('chRiver'), riverData(focusIdx()), x => (Math.abs(x) >= 1e6 ? (x / 1e6).toFixed(1) + 'm' : Math.abs(x) >= 1e3 ? Math.round(x / 1e3) + 'k' : String(Math.round(x))));
     const c1 = cssVar('--series-1'), c2 = cssVar('--series-2'), c3 = cssVar('--series-3');
     const ebitda = idx.map(i => V.ebit[i] - V.depOpex[i] - V.otherAmort[i]);
     $('lgRev').innerHTML = [['Revenue', c1], ['EBITDA', c2], ['Net profit', c3]].map(x => '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>').join('');
@@ -583,7 +669,6 @@
     const scrolls = Array.from(view.querySelectorAll('.table-wrap')).map(w => [w.scrollLeft, w.scrollTop]);
     const t = TABS[tab] || TABS.dashboard;
     view.innerHTML = pageHeader() + t[0]() + pageFooter();
-    $('kpis').hidden = tab === 'dashboard'; // the overview shows the full set of figures itself
     if (t[1]) t[1]();
     view.querySelectorAll('.table-wrap').forEach((w, k) => { if (scrolls[k]) { w.scrollLeft = scrolls[k][0]; w.scrollTop = scrolls[k][1]; } });
     if (keep) {
@@ -820,6 +905,70 @@
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderTab, 150); });
   if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderTab);
   // ------------------------------------------------------------ bridge for the Claude helper (js/assistant.js)
+  // ------------------------------------------------------------ command bar: jump anywhere, run a command, or ask Claude
+  const COMMANDS = [
+    ['Overview', 'page', () => go('dashboard'), 'home dashboard summary river'],
+    ['Company & actuals', 'page', () => go('spread'), 'history historical actual inputs settings years currency'],
+    ['Forecast assumptions', 'page', () => go('assume'), 'drivers growth forecast assumptions'],
+    ['Revenue by product', 'page', () => go('segments'), 'segments products volume price'],
+    ['Capex', 'page', () => go('fixed'), 'fixed assets investment capex depreciation ppe'],
+    ['Loans & financing', 'page', () => go('debt'), 'debt loans leases credit line revolver interest'],
+    ['Income statement', 'statement', () => { stmt = 'is'; go('statements'); }, 'p&l profit loss income statement'],
+    ['Balance sheet', 'statement', () => { stmt = 'bs'; go('statements'); }, 'balance sheet assets liabilities equity'],
+    ['Cash flow statement', 'statement', () => { stmt = 'cf'; go('statements'); }, 'cash flow statement fcf free'],
+    ['KPIs', 'page', () => go('ratios'), 'ratios kpi margins covenants liquidity leverage'],
+    ['Valuation', 'page', () => go('valuation'), 'dcf wacc value per share valuation'],
+    ['Create PDF report', 'command', () => openReportDialog(), 'pdf report print'],
+    ['Export data to Excel (CSV)', 'command', () => exportCsv(), 'excel csv export'],
+    ['Save model to a file', 'command', () => SVStore.download(slug() + '.json', JSON.stringify(state, null, 2), 'application/json'), 'save json export file'],
+    ['Open a model file', 'command', () => $('importFile').click(), 'open import load file'],
+    ['Fill empty drivers from history', 'command', () => clickCmd('fillBlanks'), 'fill history averages drivers'],
+    ['Load the demo company', 'command', () => clickCmd('demo'), 'demo sample example'],
+    ['New blank model', 'command', () => clickCmd('blank'), 'new blank empty']
+  ];
+  function go(t) { tab = t; try { localStorage.setItem('sv:tab', tab); } catch (x) { /* ignore */ } renderTab(); window.scrollTo(0, 0); }
+  function clickCmd(c) { const b = document.createElement('button'); b.dataset.cmd = c; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); }
+  const cmdIn = $('cmdInput'), cmdList = $('cmdList');
+  let cmdItems = [], cmdSel = 0;
+  function cmdMatches(q) {
+    q = q.trim().toLowerCase();
+    const out = [];
+    const yr = q.match(/^(19|20)\d\d$/);
+    if (yr && res.years.indexOf(+q) >= 0) out.push(['Show the year ' + q, 'year', () => setFocus(res.years.indexOf(+q))]);
+    if (q) COMMANDS.forEach(c => { const hay = (c[0] + ' ' + c[3]).toLowerCase(); if (q.split(/\s+/).every(w => hay.indexOf(w) >= 0)) out.push(c); });
+    else COMMANDS.slice(0, 6).forEach(c => out.push(c));
+    const items = out.slice(0, 6);
+    if (q) items.push(['Ask Claude: “' + cmdIn.value.trim() + '”', 'claude', () => window.SVAssistant && SVAssistant.ask(cmdIn.value.trim())]);
+    return items;
+  }
+  function drawCmd() {
+    cmdItems = cmdMatches(cmdIn.value);
+    // a question reads better as a question to Claude than as a page jump
+    const looksLikeQuestion = /\?$|^(what|why|how|which|should|can|is|are|does|explain|compare|raise|lower|set|change|increase|reduce|add|make)\b/i.test(cmdIn.value.trim());
+    cmdSel = looksLikeQuestion ? cmdItems.length - 1 : 0;
+    const TAG = { page: 'Page', statement: 'Statement', command: 'Action', year: 'Year', claude: '✦' };
+    cmdList.innerHTML = cmdItems.map((c, k) => '<div role="option" class="cmd-o' + (k === cmdSel ? ' on' : '') + (c[1] === 'claude' ? ' ai' : '') + '" data-k="' + k + '" aria-selected="' + (k === cmdSel) + '"><span>' + esc(c[0]) + '</span><small>' + TAG[c[1]] + '</small></div>').join('');
+    cmdList.hidden = !cmdItems.length; cmdIn.setAttribute('aria-expanded', String(!cmdList.hidden));
+  }
+  function runCmdItem(k) {
+    const c = cmdItems[k]; if (!c) return;
+    closeCmd(); c[2]();
+  }
+  function closeCmd() { cmdList.hidden = true; cmdIn.setAttribute('aria-expanded', 'false'); cmdIn.value = ''; cmdIn.blur(); }
+  cmdIn.addEventListener('focus', drawCmd);
+  cmdIn.addEventListener('input', drawCmd);
+  cmdIn.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); cmdSel = (cmdSel + (e.key === 'ArrowDown' ? 1 : -1) + cmdItems.length) % cmdItems.length;
+      cmdList.querySelectorAll('.cmd-o').forEach((o, k) => { o.classList.toggle('on', k === cmdSel); o.setAttribute('aria-selected', String(k === cmdSel)); });
+    }
+    if (e.key === 'Enter') { e.preventDefault(); runCmdItem(cmdSel); }
+    if (e.key === 'Escape') { e.stopPropagation(); closeCmd(); }
+  });
+  cmdList.addEventListener('pointerdown', e => { const o = e.target.closest('.cmd-o'); if (o) { e.preventDefault(); runCmdItem(+o.dataset.k); } });
+  cmdIn.addEventListener('blur', () => setTimeout(() => { cmdList.hidden = true; }, 120));
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmdIn.focus(); cmdIn.select(); } });
+
   window.SVApp = {
     state: () => state,
     res: () => res,

@@ -10,12 +10,19 @@ The app ships with a **fictional demo company** so every screen works right away
 
 - **Install as an app:** run `powershell -ExecutionPolicy Bypass -File install.ps1`. It copies the app to `%LOCALAPPDATA%\Programs\SpreadsValuation` and adds **Spreads & Valuation** shortcuts to the Start menu and the desktop. The app opens in its own Microsoft Edge window and needs no server.
 - **Remove:** run `uninstall.ps1` from the install folder.
-- **Develop:** run `python tools/serve.py 8767` (a local server with caching off), then open http://127.0.0.1:8767/.
+- **Develop:** run `python tools/serve.py 8767` (a local server with caching off), then open http://127.0.0.1:8767/ (home page) or http://127.0.0.1:8767/app.html (the app).
 - **Tests:** open `tests/engine.test.html`. It runs 30 engine checks.
 
 ## Using the app
 
-The left sidebar walks you through five steps, and each page explains what to do. A **Next** button leads to the following step. Ticks (✓) and warnings (!) in the sidebar show which steps are complete and which need attention.
+The website opens on a home page; **Open the app** goes to the model. The desktop shortcut and the phone home-screen icon open the app directly.
+
+- **Top menu.** Overview, the five build steps and the three results pages sit in a menu bar across the top.
+- **Ask or do anything (Ctrl K).** Type a page name ("cash flow", "KPIs"), an action ("PDF", "export") or a year ("2029") to jump there, or type a question to send it to Claude.
+- **Year strip.** Drag across the years (or use the arrow keys) to choose the focus year. The figures at the top, the cash river and the highlighted column in tables follow it.
+- **Cash river.** On Overview, the chosen year's revenue flows through costs to EBITDA, then to tax, interest, investment, working capital and free cash flow.
+
+The top menu walks you through five steps, and each page explains what to do. A **Next** button leads to the following step. Ticks (✓) and warnings (!) in the menu show which steps are complete and which need attention.
 
 | Page | What it does |
 |---|---|
@@ -96,12 +103,15 @@ The model saves itself automatically inside the app. **Export model** writes a J
 ## Code layout
 
 ```
-index.html             page shell
-css/styles.css         light/dark theme and layout
+index.html             public home page (hero cash river, features, how it works)
+app.html               the app
+css/styles.css         light/dark "paper" theme and layout
+css/site.css           home page styles
 js/model.js            calculation engine (pure functions, also loads in Node)
 js/store.js            demo company, blank template, persistence
-js/charts.js           dependency-free SVG charts
-js/app.js              UI
+js/charts.js           dependency-free SVG charts, the cash river and trend lines
+js/app.js              UI, year strip, command bar (Ctrl K)
+js/site.js             home page
 tests/engine.test.html engine tests
 tools/serve.py         no-cache dev server
 install.ps1 / uninstall.ps1

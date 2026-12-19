@@ -2,84 +2,85 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- maximum-scale stops iOS from zooming in when a number cell is tapped; pinch-zoom still works -->
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <title>Spreads &amp; Valuation</title>
-  <meta name="description" content="Financial spreading, projections, credit ratios and DCF valuation.">
-  <meta name="theme-color" content="#6250d6">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Spreads">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Spreads &amp; Valuation — company financial models in your browser</title>
+  <meta name="description" content="Build a company forecast, the three financial statements, 22 KPIs and a DCF valuation in your browser. Free, private, works on your phone.">
+  <meta name="theme-color" content="#f6f3ec">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon-256.png">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/report.css">
-  <link rel="stylesheet" href="css/assistant.css">
+  <link rel="stylesheet" href="css/site.css">
 </head>
-<body>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <img class="logo" src="assets/icon-256.png" alt="" width="26" height="26">
-        <div class="brand-text">
-          <input id="company" class="model-name" aria-label="Company name" spellcheck="false">
-          <span class="units" id="unitsLabel"></span>
+<body class="site">
+  <header class="s-nav">
+    <a class="s-brand" href="index.html"><img src="assets/icon-256.png" alt="" width="30" height="30"><span>Spreads &amp; Valuation</span></a>
+    <nav class="s-links" aria-label="Home page sections">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+    <a class="s-btn s-btn-dark" href="app.html" data-open>Open the app</a>
+  </header>
+
+  <main>
+    <section class="s-hero">
+      <div class="s-hero-t">
+        <p class="s-kicker">For finance teams, business owners and analysts</p>
+        <h1>See where every unit of revenue goes.</h1>
+        <p class="s-lead">Build a company forecast with the income statement, balance sheet and cash flow, 22 KPIs and a DCF valuation, right in your browser. No spreadsheet formulas, no sign-up.</p>
+        <div class="s-cta">
+          <a class="s-btn s-btn-accent" href="app.html" id="ctaMain" data-open>Start modelling →</a>
+          <a class="s-btn" href="#how">How it works</a>
         </div>
+        <p class="s-note" id="ctaNote">Opens with a fictional demo company to explore. Start your own from the File menu.</p>
       </div>
-      <div class="toolbar">
-        <span id="saveStatus" class="save-status" aria-live="polite"></span>
-        <details class="menu">
-          <summary>File</summary>
-          <div class="menu-list" role="menu">
-            <button data-cmd="exportJson" role="menuitem">Save model to a file…</button>
-            <button data-cmd="import" role="menuitem">Open a model file…</button>
-            <button data-cmd="exportCsv" role="menuitem">Export data to Excel (CSV)</button>
-            <hr>
-            <button data-cmd="blank" role="menuitem">New blank model</button>
-            <button data-cmd="demo" role="menuitem">Load the demo company</button>
-          </div>
-        </details>
-        <button data-cmd="askClaude" title="Ask Claude about this model" aria-label="Ask Claude">✦<span class="tb-txt"> Ask Claude</span></button>
-        <button class="primary" data-cmd="pdf" title="Create a PDF report" aria-label="PDF report">
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1h6l3 3v11H4z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 9h5M6 12h5M6 6h3" stroke="currentColor" stroke-width="1.4"/></svg>
-          <span class="tb-txt">PDF report</span>
-        </button>
-        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      <figure class="s-hero-v">
+        <div class="s-card">
+          <div class="s-card-h"><b id="heroTitle">Where the money goes</b><span class="s-years" id="heroYears" aria-hidden="true"></span></div>
+          <div class="chart" id="heroRiver" aria-label="Animated cash river for a fictional demo company"></div>
+          <div class="s-tiles" id="heroTiles"></div>
+        </div>
+        <figcaption>Live from the demo company: revenue flows through costs to free cash flow, year by year.</figcaption>
+      </figure>
+    </section>
+
+    <section class="s-sec" id="features">
+      <h2>Everything a company model needs</h2>
+      <div class="s-grid">
+        <article class="s-f"><span class="s-f-i" aria-hidden="true">↗</span><h3>Forecast in minutes</h3><p>Set a few drivers — revenue growth, margins, customer and supplier days — or go line by line, year by year. Build revenue from products as volume × price.</p></article>
+        <article class="s-f"><span class="s-f-i" aria-hidden="true">⚖</span><h3>Statements that always balance</h3><p>Income statement, balance sheet and a standard cash flow statement for up to 25 years. Every year balances and the cash flow ties to the change in cash.</p></article>
+        <article class="s-f"><span class="s-f-i" aria-hidden="true">◔</span><h3>22 KPIs</h3><p>Growth, margins, the cash conversion cycle, liquidity, leverage and returns — plus optional loan covenant tests marked pass or fail.</p></article>
+        <article class="s-f"><span class="s-f-i" aria-hidden="true">◆</span><h3>What the business is worth</h3><p>A DCF valuation with a WACC build-up, terminal value, value per share and a sensitivity grid.</p></article>
+        <article class="s-f"><span class="s-f-i" aria-hidden="true">✦</span><h3>Ask Claude</h3><p>Type a question or a change in plain words — “what if prices rise 5%?” — and Claude reads the model, explains it and updates the drivers. Every change can be undone.</p></article>
+        <article class="s-f"><span class="s-f-i" aria-hidden="true">▤</span><h3>Reports people understand</h3><p>A clean PDF report with a written summary, charts, the statements, KPIs and valuation. Export the data to Excel too.</p></article>
       </div>
-    </header>
+    </section>
 
-    <div class="shell">
-      <nav class="sidebar" id="tabs" aria-label="Model steps">
-        <button data-tab="dashboard"><span class="ic">◎</span><span class="nm">Overview</span><span class="st" data-status="dashboard"></span></button>
-        <div class="nav-h">Build your model</div>
-        <button data-tab="spread"><span class="num">1</span><span class="nm">Company &amp; actuals</span><span class="st" data-status="spread"></span></button>
-        <button data-tab="assume"><span class="num">2</span><span class="nm">Forecast assumptions</span><span class="st" data-status="assume"></span></button>
-        <button data-tab="segments"><span class="num">3</span><span class="nm">Revenue by product <small>optional</small></span><span class="st" data-status="segments"></span></button>
-        <button data-tab="fixed"><span class="num">4</span><span class="nm">Investment (capex)</span><span class="st" data-status="fixed"></span></button>
-        <button data-tab="debt"><span class="num">5</span><span class="nm">Loans &amp; financing</span><span class="st" data-status="debt"></span></button>
-        <div class="nav-h">Results</div>
-        <button data-tab="statements"><span class="ic">▤</span><span class="nm">Financial statements</span><span class="st" data-status="statements"></span></button>
-        <button data-tab="ratios"><span class="ic">⚖</span><span class="nm">KPIs</span><span class="st" data-status="ratios"></span></button>
-        <button data-tab="valuation"><span class="ic">◆</span><span class="nm">Valuation</span><span class="st" data-status="valuation"></span></button>
-      </nav>
+    <section class="s-sec s-how" id="how">
+      <h2>How it works</h2>
+      <ol class="s-steps">
+        <li><b>Type your actuals.</b><span>The last 2–5 years of results. The app checks that each balance sheet balances.</span></li>
+        <li><b>Set the forecast.</b><span>Growth, costs as a share of revenue, working-capital days, capex and loans.</span></li>
+        <li><b>Read the results.</b><span>Statements, KPIs, the cash river and the valuation update as you type.</span></li>
+      </ol>
+      <a class="s-btn s-btn-accent" href="app.html" data-open>Open the app →</a>
+    </section>
 
-      <div class="content">
-        <section class="kpis" id="kpis" aria-label="Key figures"></section>
-        <main id="view"></main>
-        <footer class="foot">Your work is saved automatically. Amounts are in the units shown under the company name.</footer>
-      </div>
-    </div>
-  </div>
+    <section class="s-sec s-privacy" id="privacy">
+      <h2>Your numbers stay with you</h2>
+      <p>Your model is saved in this browser only — nothing is uploaded unless you ask Claude a question, in which case the parts of the model Claude reads are sent to Anthropic to answer it. Save a copy to a file at any time, and open it on another device.</p>
+    </section>
+  </main>
 
-  <div id="report" aria-hidden="true"></div>
+  <footer class="s-foot">
+    <span>Spreads &amp; Valuation</span>
+    <span>Works on computers and phones · Add it to your home screen to use it like an app</span>
+  </footer>
 
   <script src="js/model.js"></script>
   <script src="js/store.js"></script>
   <script src="js/charts.js"></script>
-  <script src="js/report.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/assistant.js"></script>
+  <script src="js/site.js"></script>
 </body>
 </html>

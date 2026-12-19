@@ -223,5 +223,83 @@
     });
   }
 
-  root.BudgetCharts = { stackedArea: stackedArea, divergingBars: divergingBars, hBars: hBars, groupedBars: groupedBars };
+  /**
+   * Cash river: revenue on the left splits into cost of sales, operating costs and EBITDA; EBITDA then splits
+   * into its uses (tax, interest, investment, working capital) and what is left as free cash flow.
+   * d = { revenue, flows1: [{ name, value, kind }], uses: [{ name, value, kind }], note }
+   * kind: 'in' | 'cost' | 'cash' | 'use'. Ribbon widths are proportional to value; labels show the real figures.
+   */
+  function cashRiver(host, d, fmt) {
+    var W = Math.max(300, host.clientWidth), narrow = W < 560;
+    var H = narrow ? 230 : 250, labelW = narrow ? 128 : 170, bw = 8;
+    host.innerHTML = '';
+    var svg = el('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', class: 'river' + (narrow ? ' narrow' : '') }, null);
+    host.appendChild(svg);
+    var t = el('title', {}, svg); t.textContent = 'Where revenue goes: ' + d.flows1.concat(d.uses).map(function (f) { return f.name + ' ' + fmt(f.value); }).join(', ');
+    var x0 = 0, x2 = W - labelW - bw, x1 = Math.round(x2 * (narrow ? 0.46 : 0.42));
+    var gap = 7, top = 8, usable = H - top * 2;
+    var total = Math.max(1, d.revenue);
+    var scale1 = (usable - gap * (d.flows1.length - 1)) / total;
+    function ribbon(xa, ya0, ya1, xb, yb0, yb1, cls, name, value) {
+      var mx = (xa + xb) / 2;
+      var p = 'M' + xa + ' ' + ya0 + ' C' + mx + ' ' + ya0 + ' ' + mx + ' ' + yb0 + ' ' + xb + ' ' + yb0 +
+        ' L' + xb + ' ' + yb1 + ' C' + mx + ' ' + yb1 + ' ' + mx + ' ' + ya1 + ' ' + xa + ' ' + ya1 + ' Z';
+      var r = el('path', { d: p, class: 'rb rb-' + cls }, svg);
+      var tt = el('title', {}, r); tt.textContent = name + ': ' + fmt(value);
+    }
+    function label(x, y, name, value, cls, anchor) {
+      var g = el('text', { x: x, y: y, class: 'rl ' + (cls || ''), 'text-anchor': anchor || 'start' }, svg);
+      var a = el('tspan', { class: 'rl-n' }, g); a.textContent = name + ' ';
+      var b = el('tspan', { class: 'rl-v' }, g); b.textContent = fmt(value);
+    }
+    // left node
+    var revH = d.revenue * scale1 + gap * (d.flows1.length - 1);
+    el('rect', { x: x0, y: top, width: bw, height: revH, rx: 3, class: 'rn rn-in' }, svg);
+    // stage 1
+    var ya = top, yb = top, cash = null;
+    d.flows1.forEach(function (f) {
+      var h = Math.max(1, f.value * scale1);
+      ribbon(x0 + bw, ya, ya + h, x1, yb, yb + h, f.kind, f.name, f.value);
+      el('rect', { x: x1, y: yb, width: bw, height: h, rx: 3, class: 'rn rn-' + f.kind }, svg);
+      if (f.kind === 'cash') cash = { y0: yb, y1: yb + h, value: f.value, name: f.name };
+      else if (narrow) label(x0 + bw + 8, Math.max(yb + h / 2 + 4, top + 34), f.name, f.value, 'rl-mid');
+      else label(x1 - 8, yb + h / 2 + 4, f.name, f.value, 'rl-mid', 'end');
+      ya += h; yb += h + gap;
+    });
+    label(x0 + bw + 8, top + 16, d.inName || 'Revenue', d.revenue, 'rl-in');
+    // stage 2
+    if (cash && d.uses.length) {
+      var sum = d.uses.reduce(function (s, u) { return s + u.value; }, 0) || 1;
+      var ch = cash.y1 - cash.y0;
+      // each use gets a slot tall enough for its label, so small streams never overlap
+      var hs = d.uses.map(function (u) { return Math.max(1.5, u.value / sum * ch); });
+      var slots = hs.map(function (h) { return Math.max(h + 6, 19); });
+      var need = slots.reduce(function (a, b) { return a + b; }, 0) - 6;
+      var startY = Math.max(top, Math.min(H - top - need, (cash.y0 + cash.y1) / 2 - need / 2));
+      var ca = cash.y0, cb = startY;
+      d.uses.forEach(function (u, k) {
+        var h = hs[k], yb0 = cb + (slots[k] - 6 - h) / 2;
+        ribbon(x1 + bw, ca, ca + h, x2, yb0, yb0 + h, u.kind, u.name, u.value);
+        el('rect', { x: x2, y: yb0, width: bw, height: h, rx: 3, class: 'rn rn-' + u.kind }, svg);
+        label(x2 + bw + 8, yb0 + h / 2 + 4, u.name, u.value, u.kind === 'cash' ? 'rl-cash' : '');
+        ca += h; cb += slots[k];
+      });
+      label(x1 + bw + 8, narrow ? Math.min(cash.y1 - 6, (cash.y0 + cash.y1) / 2 + 16) : cash.y0 - 6 < 14 ? cash.y1 + 14 : cash.y0 - 6, cash.name, cash.value, 'rl-cash');
+    }
+    if (d.note) { var n = el('text', { x: W - 4, y: H - 4, 'text-anchor': 'end', class: 'rl rl-note' }, svg); n.textContent = d.note; }
+  }
+
+  /** Small inline trend line as an SVG string. Values before `split` are actual years (drawn lighter). */
+  function spark(values, split, w, h) {
+    w = w || 84; h = h || 22;
+    var v = values.filter(isFinite); if (v.length < 2) return '';
+    var lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), sp = hi - lo || 1, n = values.length;
+    var pt = function (x, i) { return (i / (n - 1) * (w - 4) + 2).toFixed(1) + ',' + (h - 2 - (x - lo) / sp * (h - 4)).toFixed(1); };
+    var a = [], b = [];
+    values.forEach(function (x, i) { if (!isFinite(x)) return; if (i < split) a.push(pt(x, i)); if (i >= split - 1) b.push(pt(x, i)); });
+    return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
+      (a.length > 1 ? '<polyline points="' + a.join(' ') + '" class="sp-a"/>' : '') + '<polyline points="' + b.join(' ') + '" class="sp-e"/></svg>';
+  }
+
+  root.BudgetCharts = { stackedArea: stackedArea, divergingBars: divergingBars, hBars: hBars, groupedBars: groupedBars, cashRiver: cashRiver, spark: spark };
 })(typeof self !== 'undefined' ? self : this);

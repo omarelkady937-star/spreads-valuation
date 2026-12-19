@@ -382,5 +382,10 @@
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
-  window.SVAssistant = { runTool, modelData, md, TOOLS, systemPrompt, friendlyError, loadSdk: async () => (Anthropic = Anthropic || (await import(SDK_URL)).default) }; // for tests
+  /** Open the panel and ask a question (used by the command bar). Without a key, the question waits in the box. */
+  function ask(text) {
+    toggle(true);
+    if (apiKey && !busy) send(text); else $('asInput').value = text;
+  }
+  window.SVAssistant = { ask, runTool, modelData, md, TOOLS, systemPrompt, friendlyError, loadSdk: async () => (Anthropic = Anthropic || (await import(SDK_URL)).default) }; // for tests
 })();
