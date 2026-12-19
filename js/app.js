@@ -114,7 +114,7 @@
     document.querySelectorAll('[data-status]').forEach(el => {
       const s = st[el.dataset.status] || ['', ''];
       el.className = 'st ' + s[0]; el.textContent = s[1];
-      el.title = { spread: histBad ? 'A historical balance sheet does not balance' : 'History balances', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a funding gap' : 'No funding gap', ratios: covFail ? 'A covenant fails' : '' }[el.dataset.status] || '';
+      el.title = { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', ratios: covFail ? 'A covenant fails' : '' }[el.dataset.status] || '';
     });
     void N;
   }
@@ -134,8 +134,8 @@
       ['WACC', pct1(d.wacc), 'Ke ' + pct1(d.waccBuild.ke) + ' · Kd after tax ' + pct1(d.waccBuild.kdAfterTax), ''],
       ['Revenue CAGR (projected)', pct1(cagr), res.years[H - 1] + '–' + res.years[N - 1], ''],
       ['EBITDA margin ' + res.years[N - 1], pct1(ebitdaM[N - 1]), 'last actual ' + pct1(ebitdaM[H - 1]), ''],
-      ['Peak new money need', fmtN(peakGap), peakGap > 0 ? 'funding gap to finance' : 'no funding gap', peakGap > 0 ? 'bad' : 'good'],
-      ['Covenants (projected)', covTot ? covPass + ' / ' + covTot : '–', covTot ? (covPass === covTot ? 'all tests pass' : (covTot - covPass) + ' test-years fail') : 'none defined', covTot ? (covPass === covTot ? 'good' : 'bad') : ''],
+      ['Peak financing needed', fmtN(peakGap), peakGap > 0 ? 'cash shortfall to finance' : 'no cash shortfall', peakGap > 0 ? 'bad' : 'good'],
+      ['Loan covenants (forecast)', covTot ? covPass + ' / ' + covTot : '–', covTot ? (covPass === covTot ? 'all tests pass' : (covTot - covPass) + ' test-years fail') : 'none defined', covTot ? (covPass === covTot ? 'good' : 'bad') : ''],
       ['Model checks', issues ? issues + ' issue' + (issues > 1 ? 's' : '') : '✓ Balanced', issues ? 'see balance check / reconciliation' : 'balance sheet & cash flow tie out', issues ? 'bad' : 'good']
     ];
     return tiles;
@@ -147,8 +147,8 @@
     const kv = rows => '<div class="kv">' + rows.map(r => '<span' + (r[2] ? ' class="t"' : '') + '>' + r[0] + '</span><span' + (r[2] ? ' class="t"' : '') + '>' + r[1] + '</span>').join('') + '</div>';
     const val = kv([
       ['PV of projected FCFF', fmtN(d.sumPV)], ['PV of terminal value', fmtN(d.pvTV)], ['Enterprise value', fmtN(d.ev), 1],
-      ['− Funded debt (' + d.valuationYear + ')', fmtN(-b.debt)], ['+ Cash & securities', fmtN(b.cash)], ['− Minority interest', fmtN(-b.minority)],
-      ['− Preferred stock', fmtN(-b.pref)], ['+ Investments (non-operating)', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 1],
+      ['− Borrowings (' + d.valuationYear + ')', fmtN(-b.debt)], ['+ Cash & short-term investments', fmtN(b.cash)],
+      ['+ Long-term investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 1],
       ['Shares outstanding', fmtN(d.shares)], ['Value per share', perShare(d.perShare), 1], ['Share price (' + d.valuationYear + ')', isFinite(d.price) ? d.price.toFixed(2) : 'n/a'],
       ['Upside / (downside)', pct1(d.upside)]
     ]);
@@ -156,11 +156,11 @@
     const checks = [];
     const co = (kind, icon, html) => '<div class="callout ' + kind + '"><b class="i">' + icon + '</b><div>' + html + '</div></div>';
     const badBS = allIdx().filter(i => Math.abs(V.check[i]) > 0.5).map(yl);
-    checks.push(badBS.length ? co('bad', '✕', 'Balance sheet does not balance in ' + badBS.join(', ') + '. Go to <button class="link" data-tab="spread">Company &amp; history</button> and check the inputs, or use “Other adjustment to R/E”.') : co('ok', '✓', 'Balance sheet balances in every year.'));
+    checks.push(badBS.length ? co('bad', '✕', 'Balance sheet does not balance in ' + badBS.join(', ') + '. Go to <button class="link" data-tab="spread">Company &amp; actuals</button> and check the inputs, or use “Other changes in retained earnings”.') : co('ok', '✓', 'Balance sheet balances in every year.'));
     const badCF = projIdx().filter(i => Math.abs(res.cf.reconcile[i]) > 0.5).map(yl);
     if (badCF.length) checks.push(co('bad', '✕', 'Cash flow does not reconcile in ' + badCF.join(', ') + '.'));
     const gapYears = projIdx().filter(i => V.fundingGap[i] > 0.5);
-    checks.push(gapYears.length ? co('warn', '!', 'The plan needs new money in ' + gapYears.map(yl).join(', ') + ' (peak ' + fmtN(Math.max.apply(null, gapYears.map(i => V.fundingGap[i]))) + '). Add a loan or size the revolver under <button class="link" data-tab="debt">Debt &amp; funding</button>.') : co('ok', '✓', 'No funding gap: surplus cash builds up as marketable securities.'));
+    checks.push(gapYears.length ? co('warn', '!', 'The plan has a cash shortfall in ' + gapYears.map(yl).join(', ') + ' (peak ' + fmtN(Math.max.apply(null, gapYears.map(i => V.fundingGap[i]))) + '). Add a loan or size the credit line under <button class="link" data-tab="debt">Loans &amp; financing</button>.') : co('ok', '✓', 'No cash shortfall: surplus cash builds up as short-term investments.'));
     res.covenants.forEach(c => {
       const fails = projIdx().filter(i => c.results[i] === false).map(yl);
       checks.push(co(fails.length ? 'bad' : 'ok', fails.length ? '✕' : '✓', esc(c.label) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + (fails.length ? ' fails in ' + fails.join(', ') : ' passes in every forecast year')));
@@ -172,18 +172,18 @@
       '<div class="span-2">' + card('Revenue, EBITDA and net profit', '<div class="chart" id="chRev"></div>', '<div class="legend" id="lgRev"></div>', 'Lighter bars are actual years; the rest are forecasts. Tap or hover for values.') + '</div>' +
       card('Free cash flow to firm (forecast)', '<div class="chart" id="chFcff"></div>', '', 'Cash the business generates after tax and investment, before financing. This is what the valuation discounts.') +
       card('Valuation summary', val, '', 'DCF at end of ' + d.valuationYear + ', ' + (d.terminal === 'exit' ? 'exit multiple ' + d.exitMultiple.toFixed(1) + 'x EBITDA' : 'long-term growth ' + pct1(d.g)) + (d.midYear ? ', mid-year discounting' : '') + '.') +
-      '<div class="span-2">' + card('Checks &amp; covenants', '<div class="stack">' + checks.join('') + '</div>') + '</div>' +
+      '<div class="span-2">' + card('Checks &amp; loan covenants', '<div class="stack">' + checks.join('') + '</div>') + '</div>' +
       '</div>';
   }
   function afterDashboard() {
     const V = res.V, idx = allIdx();
     const c1 = cssVar('--series-1'), c2 = cssVar('--series-2'), c3 = cssVar('--series-3');
-    const ebitda = idx.map(i => V.ebit[i] - V.depCogs[i] - V.depOpex[i] - V.goodwillImp[i] - V.otherAmort[i]);
-    $('lgRev').innerHTML = [['Net sales', c1], ['EBITDA', c2], ['NPAUI', c3]].map(x => '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>').join('');
+    const ebitda = idx.map(i => V.ebit[i] - V.depOpex[i] - V.otherAmort[i]);
+    $('lgRev').innerHTML = [['Revenue', c1], ['EBITDA', c2], ['Net profit', c3]].map(x => '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>').join('');
     C.groupedBars($('chRev'), idx.map(i => String(res.years[i])), [
-      { name: 'Net sales', values: idx.map(i => V.sales[i]), color: c1 },
+      { name: 'Revenue', values: idx.map(i => V.sales[i]), color: c1 },
       { name: 'EBITDA', values: ebitda, color: c2 },
-      { name: 'NPAUI', values: idx.map(i => V.npaui[i]), color: c3 }
+      { name: 'Net profit', values: idx.map(i => V.npaui[i]), color: c3 }
     ], fmtN, res.H);
     const r = res.dcf.rows;
     C.divergingBars($('chFcff'), r.year.map(String), r.fcff, fmtN, { pos: c1, neg: cssVar('--neg') }, k =>
@@ -196,7 +196,7 @@
   function tabSpread() {
     const m = state.meta;
     const settings = '<div class="fields">' +
-      field('First historical year', 'meta.firstYear', m.firstYear, { plain: 1 }) + field('Historical years (1–10)', 'meta.histYears', m.histYears) + field('Projection years (1–15)', 'meta.projYears', m.projYears) +
+      field('First actual year', 'meta.firstYear', m.firstYear, { plain: 1 }) + field('Actual years (1–10)', 'meta.histYears', m.histYears) + field('Forecast years (1–15)', 'meta.projYears', m.projYears) +
       field('Currency', 'meta.currency', m.currency, { text: 1 }) + field('Units', 'meta.units', m.units, { text: 1 }) + '</div>';
     const hi = histIdx();
     const used = l => l.kind === 'calc' || l.custom || KEY_HIST.has(l.key) || (l.key === 'reOpening') || hi.some(i => Math.abs(num(getP('hist.' + l.key, i))) > 0);
@@ -223,11 +223,11 @@
     const toggle = '<label class="field check" style="padding:0"><input type="checkbox" id="showAllLines"' + (showAllLines ? ' checked' : '') + '>Show all ' + lines().length + ' lines' + (!showAllLines && hidden ? ' <small>(' + hidden + ' unused hidden)</small>' : '') + '</label>';
     const bad = hi.filter(i => Math.abs(res.V.check[i]) > 0.5);
     const status = bad.length
-      ? '<div class="callout bad"><b class="i">✕</b><div>The balance sheet does not balance in ' + bad.map(i => res.years[i]).join(', ') + ' (difference shown in the last row). Check the entries or use “Other adjustment to R/E”.</div></div>'
-      : '<div class="callout ok"><b class="i">✓</b><div>All historical balance sheets balance.</div></div>';
+      ? '<div class="callout bad"><b class="i">✕</b><div>The balance sheet does not balance in ' + bad.map(i => res.years[i]).join(', ') + ' (difference shown in the last row). Check the entries or use “Other changes in retained earnings”.</div></div>'
+      : '<div class="callout ok"><b class="i">✓</b><div>All actual-year balance sheets balance.</div></div>';
     return card('Company settings', settings, '', 'How many years of history and forecast to show, and the currency and units you type amounts in.') +
-      card('Historical financial statements', status + '<div style="height:10px"></div><div class="table-wrap tall"><table class="fin" id="spreadTable">' + yearHead('Line item (' + unitsTxt() + ')', hi) + '<tbody>' + rows + '</tbody></table></div>', toggle,
-        'Type amounts as reported, all as positive numbers. Costs, depreciation, allowances and dividends are subtracted automatically; only lines marked ± take a sign. Press Enter to move down. Grey rows are calculated.');
+      card('Actual financial statements', status + '<div style="height:10px"></div><div class="table-wrap tall"><table class="fin" id="spreadTable">' + yearHead('Line item (' + unitsTxt() + ')', hi) + '<tbody>' + rows + '</tbody></table></div>', toggle,
+        'Type amounts as reported, all as positive numbers. Costs, depreciation and dividends are subtracted automatically; only lines marked ± take a sign. Press Enter to move down. Grey rows are calculated.');
   }
   /** "+ Add …" buttons shown in a statement section's header row. */
   function addLineButtons(sec) {
@@ -236,8 +236,8 @@
     const short = { opex: '+ Operating cost', other: '+ Other income / expense', ca: '+ Add line', nca: '+ Add line', cl: '+ Add line', ncl: '+ Add line', eq: '+ Add line' };
     return '<span class="add-lines">' + places.map(p => '<button class="small" data-addline="' + p + '" title="Add your own ' + esc(SV.CUSTOM_PLACES[p].title.toLowerCase()) + ' line">' + short[p] + '</button>').join('') + '</span>';
   }
-  const KEY_HIST = new Set(['sales', 'cogs', 'depOpex', 'sga', 'intExisting', 'intIncome', 'currentTax', 'commonDiv', 'stockPrice', 'shares', 'cash', 'ar', 'rm', 'fg',
-    'land', 'building', 'machinery', 'accumDep', 'investments', 'stdExisting', 'cpSeniorExisting', 'ap', 'taxPayable', 'accruedExp', 'ltSeniorExisting', 'common', 'legal']);
+  const KEY_HIST = new Set(['sales', 'cogs', 'sga', 'depOpex', 'interest', 'currentTax', 'commonDiv', 'stockPrice', 'shares', 'cash', 'ar', 'inventory',
+    'land', 'building', 'machinery', 'accumDep', 'debtCurrent', 'ap', 'taxPayable', 'accruedExp', 'debtNonCurrent', 'common', 'otherReserves']);
 
   // ------------------------------------------------------------ ASSUMPTIONS
   function fmtAvg(m, v) {
@@ -247,13 +247,12 @@
     return fmtN(v);
   }
   const KEY_DRIVERS = [
-    ['sales', 'Sales growth', 'How much revenue grows each year'], ['cogs', 'Cost of goods sold', 'Direct cost of what you sell'],
-    ['sga', 'Selling, general & admin costs', 'Overheads'], ['depCogs', 'Depreciation in cost of sales', 'Wear of production assets'],
-    ['depOpex', 'Other depreciation', 'Wear of other assets'], ['intIncome', 'Interest earned on securities', 'Return on surplus investments'],
+    ['sales', 'Revenue growth', 'How much revenue grows each year'], ['cogs', 'Cost of sales', 'Direct cost of what you sell'],
+    ['sga', 'Selling, general & admin costs', 'Overheads'], ['depOpex', 'Depreciation', 'Wear of property, plant & equipment'],
+    ['intIncome', 'Interest earned on investments', 'Return on surplus cash'],
     ['currentTax', 'Income tax rate', 'Tax on profit before tax'], ['commonDiv', 'Dividend payout', 'Share of profit paid to shareholders'],
     ['cash', 'Operating cash balance', 'Cash kept in the business'], ['ar', 'Customer receivables', 'How long customers take to pay'],
-    ['rm', 'Raw materials stock', 'Inventory of inputs'], ['wip', 'Work-in-progress stock', 'Partly finished goods'],
-    ['fg', 'Finished goods stock', 'Goods ready for sale'], ['otherInv', 'Other inventory', ''], ['ap', 'Supplier payables', 'How long you take to pay suppliers'],
+    ['inventory', 'Inventory', 'How long stock is held before it is sold'], ['ap', 'Supplier payables', 'How long you take to pay suppliers'],
     ['accruedExp', 'Accrued expenses', 'Costs incurred, not yet paid'], ['advPay', 'Advance payments to suppliers', ''], ['otherCA', 'Other current assets', '']
   ];
   function unitOf(m) { return PCT_METHODS[m] ? '%' : m.indexOf('days') === 0 ? 'days' : unitsTxt(); }
@@ -269,7 +268,7 @@
       const segs = state.useSegments && (key === 'sales' || key === 'cogs') && res.schedules.sg.any;
       const input = m === 'flat' ? '<span class="dm">Held at last actual value</span>'
         : '<input data-p="assume.' + key + '.values" data-all="1" data-t="n" inputmode="decimal" value="' + esc(same ? disp(vals[0]) : '') + '" placeholder="' + (vals.length ? 'varies' : '—') + '" aria-label="' + esc(title) + '"' + (segs ? ' disabled' : '') + '><span class="u">' + esc(unitOf(m)) + '</span>';
-      return '<div class="driver"><div class="dl">' + esc(title) + '</div><div class="dm">' + esc(METHODS[m]) + (help ? ' · ' + esc(help) : '') + (segs ? ' · <b>set on Sales by product</b>' : '') + '</div>' +
+      return '<div class="driver"><div class="dl">' + esc(title) + '</div><div class="dm">' + esc(METHODS[m]) + (help ? ' · ' + esc(help) : '') + (segs ? ' · <b>set on Revenue by product</b>' : '') + '</div>' +
         '<div class="di">' + input + '</div>' +
         '<div class="dh"><span>History: ' + fmtAvg(m, avg) + (isFinite(avg) && m !== 'flat' ? ' <button class="link" data-fill="' + key + '">use</button>' : '') + '</span><span title="First forecast year and its growth vs the last actual year">' + res.years[first] + 'E: ' + fmtN(Math.abs(res.V[key][first])) + ' <b>(' + growthTxt(res.V[key][first], res.V[key][first - 1]) + ')</b></span></div></div>';
     }).join('');
@@ -292,7 +291,7 @@
       secLines.forEach(l => {
         const a = state.assume[l.key] || {}, m = a.method || l.def;
         const avg = SV.histAverage(res, l.key, m);
-        const segNote = state.useSegments && (l.key === 'sales' || l.key === 'cogs') && res.schedules.sg.any ? ' <span class="hint">(from segments)</span>' : '';
+        const segNote = state.useSegments && (l.key === 'sales' || l.key === 'cogs') && res.schedules.sg.any ? ' <span class="hint">(from products)</span>' : '';
         rows += '<tr><td>' + esc(l.label) + segNote + '</td><td>' + select('assume.' + l.key + '.method', null, m, l.methods.map(x => [x, METHODS[x]]), l.label + ' method') + '</td>' +
           '<td class="avg" title="Historical average / last actual">' + fmtAvg(m, avg) + '</td>' +
           '<td style="white-space:nowrap"><button class="icon" data-fill="' + l.key + '" title="Fill every year with the historical figure"' + (m === 'flat' || !isFinite(avg) ? ' disabled' : '') + '>⇥</button>' +
@@ -327,20 +326,20 @@
         '<td>' + (calc ? (key === 'histVolume' ? fmtN(calc.volume[i - res.H]) : calc.price[i - res.H].toFixed(2)) : '') + '</td>').join('') + '</tr>';
       const driverRow = (lbl, key, m) => '<tr><td>' + lbl + ' ' + select(p + '.' + key + '.method', null, m, [['growth', 'Growth %'], ['value', 'Amount']]) + '</td>' +
         hi.map(() => '<td class="h"></td>').join('') + pi.map((i, k) => '<td>' + cell(p + '.' + key + '.values', k, s[key] && s[key].values ? s[key].values[k] : '') + '</td>').join('') + '</tr>';
-      const salesRow = '<tr class="total"><td>Net sales</td>' + all.map(i => '<td' + hcls(i) + '>' + fmtN(i < res.H ? num((s.histVolume || [])[i]) * num((s.histPrice || [])[i]) : calc ? calc.sales[i - res.H] : 0) + '</td>').join('') + '</tr>';
-      const cogsIn = '<tr><td>COGS % of segment sales</td>' + hi.map(() => '<td class="h"></td>').join('') + pi.map((i, k) => '<td>' + cell(p + '.cogsPct', k, (s.cogsPct || [])[k]) + '</td>').join('') + '</tr>';
-      const cogsRow = '<tr class="calc"><td>Cost of goods sold</td>' + hi.map(() => '<td class="h"></td>').join('') + pi.map((i, k) => '<td>' + fmtN(calc ? calc.cogs[k] : 0) + '</td>').join('') + '</tr>';
-      return '<div class="tranche"><div class="tranche-h">' + field('Segment name', p + '.name', s.name, { text: 1 }) + field('Include', p + '.enabled', s.enabled !== false, { type: 'check' }) +
+      const salesRow = '<tr class="total"><td>Revenue</td>' + all.map(i => '<td' + hcls(i) + '>' + fmtN(i < res.H ? num((s.histVolume || [])[i]) * num((s.histPrice || [])[i]) : calc ? calc.sales[i - res.H] : 0) + '</td>').join('') + '</tr>';
+      const cogsIn = '<tr><td>Cost of sales % of product revenue</td>' + hi.map(() => '<td class="h"></td>').join('') + pi.map((i, k) => '<td>' + cell(p + '.cogsPct', k, (s.cogsPct || [])[k]) + '</td>').join('') + '</tr>';
+      const cogsRow = '<tr class="calc"><td>Cost of sales</td>' + hi.map(() => '<td class="h"></td>').join('') + pi.map((i, k) => '<td>' + fmtN(calc ? calc.cogs[k] : 0) + '</td>').join('') + '</tr>';
+      return '<div class="tranche"><div class="tranche-h">' + field('Product name', p + '.name', s.name, { text: 1 }) + field('Include', p + '.enabled', s.enabled !== false, { type: 'check' }) +
         '<button class="small" data-del="segments" data-id="' + s.id + '">Remove</button></div>' +
         '<div class="table-wrap"><table class="fin">' + yearHead('', all) + '<tbody>' + histRow('Unit volume', 'histVolume') + driverRow('Volume driver', 'volume', vm) +
         histRow('Average price', 'histPrice') + driverRow('Price driver', 'price', pm) + salesRow + cogsIn + cogsRow + '</tbody></table></div></div>';
     }).join('');
-    const total = sg.list.length ? '<div class="table-wrap"><table class="fin">' + yearHead('All segments', pi) + '<tbody><tr class="total"><td>Net sales</td>' + pi.map((i, k) => '<td>' + fmtN(sg.sales[k]) + '</td>').join('') +
-      '</tr><tr><td>Cost of goods sold</td>' + pi.map((i, k) => '<td>' + fmtN(sg.cogs[k]) + '</td>').join('') + '</tr><tr><td>Gross margin</td>' + pi.map((i, k) => '<td>' + pct1(sg.sales[k] ? 1 - sg.cogs[k] / sg.sales[k] : NaN) + '</td>').join('') + '</tr></tbody></table></div>' : '';
-    return card('Sales &amp; COGS by segment', '<div class="row" style="margin-bottom:10px">' + field('Use segments for projected net sales and COGS', 'useSegments', state.useSegments, { type: 'check' }) + '</div>' +
-      (blocks || '<p class="empty">No segments yet. Add one to project sales as unit volume × average price.</p>') + total,
-      '<button class="small" data-add="segments">+ Add segment</button>',
-      'Volume and price each grow by a % or are set as an amount per year. When enabled, projected net sales and COGS come from here instead of their drivers.');
+    const total = sg.list.length ? '<div class="table-wrap"><table class="fin">' + yearHead('All products', pi) + '<tbody><tr class="total"><td>Revenue</td>' + pi.map((i, k) => '<td>' + fmtN(sg.sales[k]) + '</td>').join('') +
+      '</tr><tr><td>Cost of sales</td>' + pi.map((i, k) => '<td>' + fmtN(sg.cogs[k]) + '</td>').join('') + '</tr><tr><td>Gross margin</td>' + pi.map((i, k) => '<td>' + pct1(sg.sales[k] ? 1 - sg.cogs[k] / sg.sales[k] : NaN) + '</td>').join('') + '</tr></tbody></table></div>' : '';
+    return card('Revenue &amp; cost of sales by product', '<div class="row" style="margin-bottom:10px">' + field('Use products for forecast revenue and cost of sales', 'useSegments', state.useSegments, { type: 'check' }) + '</div>' +
+      (blocks || '<p class="empty">No products yet. Add one to forecast revenue as unit volume × average price.</p>') + total,
+      '<button class="small" data-add="segments">+ Add product</button>',
+      'Volume and price each grow by a % or are set as an amount per year. When switched on, forecast revenue and cost of sales come from here instead of their drivers.');
   }
   const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 
@@ -353,12 +352,12 @@
     const disp3 = (lbl, k) => inRow(lbl + ' — proceeds', 'fixedAssets.disposals.' + k + '.proceeds') + inRow(lbl + ' — gross book value', 'fixedAssets.disposals.' + k + '.gbv') + (k === 'land' ? '' : inRow(lbl + ' — accumulated depreciation', 'fixedAssets.disposals.' + k + '.accDep'));
     const body = sec('Additions (capex)') + inRow('Land', 'fixedAssets.additions.land') + inRow('Building &amp; improvement', 'fixedAssets.additions.building') +
       inRow('Machinery &amp; equipment', 'fixedAssets.additions.machinery') + inRow('Other / CIP', 'fixedAssets.additions.cip') + outRow('Gross additions', fa.grossAdditions, 'total') +
-      sec('Dispositions') + disp3('Land', 'land') + disp3('Building', 'building') + disp3('Machinery', 'machinery') + disp3('Other', 'other') +
-      sec('PP&amp;E summary') + outRow('BV of dispositions', fa.bvDisposed) + outRow('Net book additions', fa.netBookAdditions) + outRow('Disposition proceeds', fa.proceeds) +
-      outRow('Acc. depreciation of dispositions', fa.accDepDisposed) + outRow('Total gain / (loss) on dispositions', fa.gain, 'total') + outRow('Net plant expenditures', fa.netPlantExp, 'total') +
+      sec('Disposals (assets sold)') + disp3('Land', 'land') + disp3('Building', 'building') + disp3('Machinery', 'machinery') + disp3('Other', 'other') +
+      sec('PP&amp;E summary') + outRow('Book value of disposals', fa.bvDisposed) + outRow('Net book additions', fa.netBookAdditions) + outRow('Disposal proceeds', fa.proceeds) +
+      outRow('Acc. depreciation of disposals', fa.accDepDisposed) + outRow('Gain / (loss) on disposals', fa.gain, 'total') + outRow('Net capex (additions − proceeds)', fa.netPlantExp, 'total') +
       sec('Resulting balance sheet') + ['land', 'building', 'machinery', 'cip', 'grossPlant', 'accumDep', 'netPPE'].map(k => outRow(by()[k].label, pi.map(i => V[k][i]), by()[k].total || by()[k].sub ? 'total' : 'calc')).join('') +
-      outRow('Depreciation charge (COGS + opex)', pi.map(i => -(V.depCogs[i] + V.depOpex[i])));
-    return card('Fixed assets projection', '<div class="table-wrap tall"><table class="fin">' + yearHead('(' + unitsTxt() + ')', pi) + '<tbody>' + body + '</tbody></table></div>', '',
+      outRow('Depreciation charge', pi.map(i => -V.depOpex[i]));
+    return card('Capital expenditure (capex)', '<div class="table-wrap tall"><table class="fin">' + yearHead('(' + unitsTxt() + ')', pi) + '<tbody>' + body + '</tbody></table></div>', '',
       'Each class rolls forward as prior balance + additions − gross book value disposed. Accumulated depreciation = prior + depreciation − accumulated depreciation of disposals. Gain = proceeds − (gross book value − accumulated depreciation).');
   }
 
@@ -368,9 +367,9 @@
     const head = yearHead('', pi);
     const inRow = (lbl, path) => '<tr><td>' + lbl + '</td>' + pi.map((i, k) => '<td>' + cell(path, k, getP(path, k), { label: lbl + ' ' + res.years[i] }) + '</td>').join('') + '</tr>';
     const outRow = (lbl, arr, cls) => '<tr class="' + (cls || 'calc') + '"><td>' + lbl + '</td>' + pi.map((i, k) => '<td' + numCls(arr[k]) + '>' + fmtN(arr[k]) + '</td>').join('') + '</tr>';
-    const need = '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + outRow('New money need (funding gap)', pi.map(i => V.fundingGap[i]), 'total') +
-      outRow('Excess marketable securities', pi.map(i => V.excessSec[i])) + outRow('Total funded debt', pi.map(i => SV.fundedDebt(V, i) - V.fundingGap[i])) +
-      outRow('Interest — existing debt & leases', pi.map(i => -V.intExisting[i])) + outRow('Interest — new financing', pi.map(i => -V.intNew[i])) + '</tbody></table></div>';
+    const need = '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + outRow('Financing needed (cash shortfall)', pi.map(i => V.fundingGap[i]), 'total') +
+      outRow('Surplus cash invested', pi.map(i => V.excessSec[i])) + outRow('Total borrowings', pi.map(i => SV.fundedDebt(V, i) - V.fundingGap[i])) +
+      outRow('Finance costs (interest)', pi.map(i => -V.interest[i])) + '</tbody></table></div>';
 
     const rateRow = arr => '<tr class="rate-row"><td>Interest rate this year</td>' + pi.map((i, k) => '<td>' + pct1(arr[k]) + '</td>').join('') + '</tr>';
     const rateFields = (p, t) => field('Rate %', p + '.rate', t.rate) + field('Rate change per year (pp)', p + '.rateStep', t.rateStep) +
@@ -378,7 +377,7 @@
     const pikRow = r => (r.pik.some(x => x > 0.5) ? outRow('of which added to principal (not paid in cash)', r.pik) : '');
     const ex = (state.debt.existing || []).map((t, n) => {
       const r = sch.ed.tranches[n], p = 'debt.existing.#' + t.id;
-      return '<div class="tranche"><div class="tranche-h">' + field('Name', p + '.name', t.name, { text: 1 }) + field('Type', p + '.kind', t.kind, { options: [['senior', 'Senior debt'], ['tax', 'Tax liability']] }) +
+      return '<div class="tranche"><div class="tranche-h">' + field('Name', p + '.name', t.name, { text: 1 }) +
         rateFields(p, t) + field('Current portion at ' + res.years[res.H - 1], p + '.cp0', t.cp0) + field('Long-term at ' + res.years[res.H - 1], p + '.lt0', t.lt0) +
         field('Straight-line years', p + '.years', t.years) + '<button class="small" data-amort="' + t.id + '">Apply straight-line</button><button class="small" data-del="debt.existing" data-id="' + t.id + '">Remove</button></div>' +
         '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + inRow('Current portion (due within a year)', p + '.cp') + outRow('Long-term balance', r.lt) + outRow('Repaid in year (prior CP)', r.repaid) +
@@ -388,43 +387,49 @@
     const lsB = (state.debt.leases || []).map((t, n) => {
       const r = sch.ls.list[n], p = 'debt.leases.#' + t.id;
       return '<div class="tranche"><div class="tranche-h">' + field('Name', p + '.name', t.name, { text: 1 }) + field('Present value at ' + res.years[res.H - 1], p + '.pv0', t.pv0) +
-        field('Imputed rate %', p + '.rate', t.rate) + '<button class="small" data-del="debt.leases" data-id="' + t.id + '">Remove</button></div>' +
-        '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + inRow('Minimum lease payment', p + '.payment') + inRow('Executory costs', p + '.exec') +
-        outRow('Interest', r.interest) + outRow('Principal paid', r.principal) + outRow('Closing PV', r.end, 'total') + outRow('of which current portion', r.cp) + outRow('of which long-term', r.lt) + '</tbody></table></div></div>';
+        field('Discount rate %', p + '.rate', t.rate) + '<button class="small" data-del="debt.leases" data-id="' + t.id + '">Remove</button></div>' +
+        '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + inRow('Lease payment', p + '.payment') + inRow('Service costs included in payment', p + '.exec') +
+        outRow('Interest', r.interest) + outRow('Principal paid', r.principal) + outRow('Closing lease liability', r.end, 'total') + outRow('of which current portion', r.cp) + outRow('of which long-term', r.lt) + '</tbody></table></div></div>';
     }).join('');
 
     const rv = state.debt.revolver || {};
-    const revolver = '<div class="tranche"><div class="tranche-h">' + field('Revolver rate %', 'debt.revolver.rate', rv.rate) + field('Rate change per year (pp)', 'debt.revolver.rateStep', rv.rateStep) +
-      '<button class="small" data-cmd="revolverToGap" title="Set the revolver balance equal to each year’s new money need">Size to funding gap</button></div>' +
+    const revolver = '<div class="tranche"><div class="tranche-h">' + field('Credit line rate %', 'debt.revolver.rate', rv.rate) + field('Rate change per year (pp)', 'debt.revolver.rateStep', rv.rateStep) +
+      '<button class="small" data-cmd="revolverToGap" title="Set the credit line balance to cover each year’s cash shortfall">Size to cash shortfall</button></div>' +
       '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + inRow('Outstanding balance', 'debt.revolver.balance') + rateRow(sch.nf.revolverRate) +
       outRow('Interest', sch.nf.revolver.map((b, k) => b * sch.nf.revolverRate[k]), 'total') + '</tbody></table></div></div>';
 
     const nd = (state.debt.newDebt || []).map((t, n) => {
       const r = sch.nf.tranches[n], p = 'debt.newDebt.#' + t.id;
       return '<div class="tranche"><div class="tranche-h">' + field('Name', p + '.name', t.name, { text: 1 }) + rateFields(p, t) +
-        field('Subordinated', p + '.sub', t.sub, { type: 'check' }) + '<button class="small" data-del="debt.newDebt" data-id="' + t.id + '">Remove</button></div>' +
+        '<button class="small" data-del="debt.newDebt" data-id="' + t.id + '">Remove</button></div>' +
         '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + inRow('Drawdown', p + '.draw') + inRow('Current portion (due within a year)', p + '.cp') +
         outRow('Long-term balance', r.lt) + rateRow(r.rate) + outRow('Interest', r.interest, 'total') + pikRow(r) + '</tbody></table></div></div>';
     }).join('');
 
-    const histDebt = V.cpSeniorExisting[res.H - 1] + V.ltSeniorExisting[res.H - 1] + V.cpTax[res.H - 1] + V.ltTax[res.H - 1];
+    const histDebt = V.debtCurrent[res.H - 1] + V.debtNonCurrent[res.H - 1];
     const tranTotal = (state.debt.existing || []).reduce((s, t) => s + num(t.cp0) + num(t.lt0), 0);
-    const recon = Math.abs(histDebt - tranTotal) > 0.5 ? '<p class="hint" style="color:var(--bad)">Spread shows ' + fmtN(histDebt) + ' of existing senior debt and tax liabilities at ' + res.years[res.H - 1] + '; tranches below total ' + fmtN(tranTotal) + '.</p>' : '';
-    return card('Funding position from the model', need, '', 'The balance sheet balances with a funding-gap plug (liability) or excess marketable securities (asset). Size new financing to close any gap.') +
-      card('Existing debt runoff', recon + (ex || '<p class="empty">No existing tranches. Projected existing debt is zero until you add one.</p>'),
-        '<button class="small" data-cmd="tranchesFromSpread">Create from last year’s balances</button><button class="small" data-add="debt.existing">+ Add tranche</button>',
+    const recon = Math.abs(histDebt - tranTotal) > 0.5 ? '<p class="hint" style="color:var(--bad)">The ' + res.years[res.H - 1] + ' balance sheet shows ' + fmtN(histDebt) + ' of borrowings; the loans below total ' + fmtN(tranTotal) + '.</p>' : '';
+    return card('Funding position from the model', need, '', 'Each forecast year balances through a cash shortfall (financing needed) or surplus cash (invested short-term). Add a loan or credit line to close any shortfall.') +
+      card('Existing loans', recon + (ex || '<p class="empty">No existing loans. Forecast borrowings are zero until you add one.</p>'),
+        '<button class="small" data-cmd="tranchesFromSpread">Create from last year’s balances</button><button class="small" data-add="debt.existing">+ Add loan</button>',
         'Long-term balance falls by each year’s current portion; the current portion is repaid the following year. Interest = (current portion + long-term + ½ prior current portion) × rate.') +
-      card('Capital leases', lsB || '<p class="empty">No leases.</p>', '<button class="small" data-add="debt.leases">+ Add lease</button>', 'Interest = opening PV × rate; principal = payment − interest − executory costs.') +
-      card('Short-term revolver', revolver) +
-      card('New term financing', nd || '<p class="empty">No new tranches.</p>', '<button class="small" data-add="debt.newDebt">+ Add tranche</button>', 'Drawdowns add to the long-term balance; the current portion is reclassified each year and repaid the next.');
+      card('Leases (IFRS 16)', lsB || '<p class="empty">No leases.</p>', '<button class="small" data-add="debt.leases">+ Add lease</button>', 'Interest = opening lease liability × rate; principal = payment − interest − service costs.') +
+      card('Credit line (overdraft / revolver)', revolver) +
+      card('New loans', nd || '<p class="empty">No new loans.</p>', '<button class="small" data-add="debt.newDebt">+ Add loan</button>', 'Drawdowns add to the long-term balance; the current portion is reclassified each year and repaid the next.');
   }
 
   // ------------------------------------------------------------ STATEMENTS
   function stmtRows() {
     const out = [];
-    const secs = stmt === 'is' ? ['is', 'memo'] : ['ca', 'fa', 'nca', 'cl', 'ncl', 'grey', 'eq'];
+    const secs = stmt === 'is' ? ['is', 'memo'] : ['ca', 'fa', 'nca', 'cl', 'ncl', 'eq'];
     if (stmt === 'cf') {
-      CF_ROWS.forEach(r => out.push({ label: r[1], vals: res.cf[r[0]], cls: r[2] || '', check: r[2] === 'check' }));
+      const CF_SEC = { op: 'Operating activities', inv: 'Investing activities', fin: 'Financing activities' };
+      let last = null;
+      CF_ROWS.forEach(r => {
+        if (r[3] && r[3] !== last) out.push({ section: CF_SEC[r[3]] });
+        last = r[3] || last;
+        out.push({ label: r[1], vals: res.cf[r[0]], cls: r[2] === 'memo' ? 'sub' : r[2] || '', check: r[2] === 'check', important: !!r[2] });
+      });
       return out;
     }
     secs.forEach(sec => {
@@ -447,7 +452,7 @@
     return card('Financial statements', '<div class="table-wrap tall"><table class="fin">' + yearHead('(' + unitsTxt() + ')', idx) + '<tbody>' + rows + '</tbody></table></div>',
       '<div class="seg">' + segBtn('is', 'Income statement') + segBtn('bs', 'Balance sheet') + segBtn('cf', 'Cash flow') + '</div>' +
       '<label class="field check" style="padding:0"><input type="checkbox" id="hideEmpty"' + (hideEmpty ? ' checked' : '') + '>Hide empty rows</label>',
-      'Shaded columns are historical (A), the rest projected (E). The cash flow follows the spreading template: NOPAT → COPAT → cash after operations → before long-term uses → before financing → net cash flow.');
+      'Shaded columns are actual years (A), the rest forecast (E). The cash flow uses the standard indirect method: operating, investing and financing activities.');
   }
 
   // ------------------------------------------------------------ RATIOS & COVENANTS
@@ -468,9 +473,9 @@
         '<span class="' + (c.results[i] ? 'pass-b' : 'fail-b') + '" title="' + fmtR(c.values[i], c.fmt) + '">' + (c.results[i] ? '✓ PASSED' : '✕ FAILED') + '</span>') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '';
     const groups = RATIO_GROUPS.map(g => '<tr class="section"><td colspan="' + (idx.length + 1) + '">' + g[0] + '</td></tr>' + g[1].map(r =>
       '<tr><td>' + esc(r[1]) + '</td>' + idx.map(i => '<td' + hcls(i) + '>' + fmtR(res.ratios[r[0]][i], r[2]) + '</td>').join('') + '</tr>').join('')).join('');
-    return card('Covenant tests', (covRows ? covEditor : '<p class="empty">No covenants defined.</p>') + covRes, '<button class="small" data-add="covenants">+ Add covenant</button>',
-      'Pick any ratio, a minimum or maximum, and the threshold (percentages as numbers, e.g. 30 for 30%). Results are shown for every year.') +
-      card('Fact sheet ratios', '<div class="table-wrap tall"><table class="fin">' + yearHead('Ratio', idx) + '<tbody>' + groups + '</tbody></table></div>');
+    return card('Key performance indicators', '<div class="table-wrap tall"><table class="fin">' + yearHead('KPI', idx) + '<tbody>' + groups + '</tbody></table></div>') +
+      card('Loan covenants (optional)', (covRows ? covEditor : '<p class="empty">No covenants. Add one if a lender sets minimum or maximum ratios.</p>') + covRes, '<button class="small" data-add="covenants">+ Add covenant</button>',
+      'Pick any KPI, a minimum or maximum, and the threshold (percentages as numbers, e.g. 30 for 30%). Results are shown for every year.');
   }
 
   // ------------------------------------------------------------ VALUATION
@@ -482,7 +487,7 @@
       field('Pre-tax cost of debt %', 'valuation.costDebt', v.costDebt) + field('Tax rate %', 'valuation.taxRate', v.taxRate) + field('Target debt / capital %', 'valuation.debtWeight', v.debtWeight) +
       field('Terminal value method', 'valuation.terminal', v.terminal, { options: [['gordon', 'Perpetual growth (Gordon)'], ['exit', 'Exit EV/EBITDA multiple']] }) +
       (v.terminal === 'exit' ? field('Exit EV/EBITDA (x)', 'valuation.exitMultiple', v.exitMultiple) : field('Perpetual growth %', 'valuation.growth', v.growth)) +
-      field('Mid-year discounting', 'valuation.midYear', v.midYear, { type: 'check' }) + field('Add investments & LT sister-co. receivables', 'valuation.addInvestments', v.addInvestments, { type: 'check' }) +
+      field('Mid-year discounting', 'valuation.midYear', v.midYear, { type: 'check' }) + field('Add long-term investments to equity value', 'valuation.addInvestments', v.addInvestments, { type: 'check' }) +
       '</div><div class="fields" style="margin-top:12px">' +
       '<div class="field">Cost of equity<div class="calcv">' + pct1(w.ke) + '</div></div><div class="field">After-tax cost of debt<div class="calcv">' + pct1(w.kdAfterTax) + '</div></div>' +
       '<div class="field">WACC<div class="calcv">' + pct1(d.wacc) + '</div></div>' +
@@ -495,8 +500,8 @@
     const kv = rows => '<div class="kv">' + rows.map(x => '<span' + (x[2] ? ' class="t"' : '') + '>' + x[0] + '</span><span' + (x[2] ? ' class="t"' : '') + '>' + x[1] + '</span>').join('') + '</div>';
     const bridge = kv([
       ['Sum of PV of FCFF', fmtN(d.sumPV)], ['Terminal value (' + r.year[r.year.length - 1] + ')', fmtN(d.tv)], ['PV of terminal value', fmtN(d.pvTV)],
-      ['Enterprise value', fmtN(d.ev), 1], ['− Funded debt', fmtN(-b.debt)], ['+ Cash & marketable securities', fmtN(b.cash)], ['− Minority interest', fmtN(-b.minority)],
-      ['− Preferred stock', fmtN(-b.pref)], ['+ Investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 1], ['÷ Shares outstanding', fmtN(d.shares)],
+      ['Enterprise value', fmtN(d.ev), 1], ['− Borrowings', fmtN(-b.debt)], ['+ Cash & short-term investments', fmtN(b.cash)],
+      ['+ Long-term investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 1], ['÷ Shares outstanding', fmtN(d.shares)],
       ['Value per share', perShare(d.perShare), 1], ['Current share price', isFinite(d.price) ? d.price.toFixed(2) : 'n/a'], ['Upside / (downside)', pct1(d.upside)]
     ]);
     const exit = d.terminal === 'exit';
@@ -519,16 +524,16 @@
   const ORDER = ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation'];
   const PAGES = {
     dashboard: ['', 'Overview', 'A plain-language summary of the plan, the key figures and anything that needs your attention.'],
-    spread: ['Step 1 of 5', 'Company & history', 'Set the years and units, then type the company’s actual income statement and balance sheet. Each year must balance before you forecast.'],
-    assume: ['Step 2 of 5', 'Forecast assumptions', 'Tell the model how each line should develop: sales growth, costs as a % of sales, how long customers and suppliers take to pay, tax and dividends.'],
-    segments: ['Step 3 of 5 · optional', 'Sales by product', 'Build sales as volume × price for each product or segment. Skip this step if you forecast total sales directly.'],
+    spread: ['Step 1 of 5', 'Company & actuals', 'Set the years and units, then type the company’s actual income statement and balance sheet. Each year must balance before you forecast.'],
+    assume: ['Step 2 of 5', 'Forecast assumptions', 'Tell the model how each line should develop: revenue growth, costs as a % of revenue, how long customers and suppliers take to pay, tax and dividends.'],
+    segments: ['Step 3 of 5 · optional', 'Revenue by product', 'Build revenue as volume × price for each product or segment. Skip this step if you forecast total revenue directly.'],
     fixed: ['Step 4 of 5', 'Investment (capex)', 'Planned spending on land, buildings and machinery, and any assets you expect to sell. Depreciation follows automatically.'],
-    debt: ['Step 5 of 5', 'Debt & funding', 'Repayment schedules for existing loans, leases and any new financing. The model shows whether the plan needs new money.'],
+    debt: ['Step 5 of 5', 'Loans & financing', 'Existing loans, leases, a credit line and any new loans. The model shows whether the plan has a cash shortfall to finance.'],
     statements: ['Results', 'Financial statements', 'The full income statement, balance sheet and cash flow for every year. Nothing to type here.'],
-    ratios: ['Results', 'Ratios & covenants', 'Profitability, liquidity and leverage ratios, plus pass/fail tests against your bank covenants.'],
+    ratios: ['Results', 'KPIs', 'About 20 key figures: growth, margins, the working-capital cycle, liquidity, leverage and returns. Optional loan covenant tests.'],
     valuation: ['Results', 'Valuation', 'What the business is worth today, based on the cash it is forecast to generate (discounted cash flow).']
   };
-  const TITLES = { dashboard: 'Overview', spread: 'Company & history', assume: 'Forecast assumptions', segments: 'Sales by product', fixed: 'Investment', debt: 'Debt & funding', statements: 'Financial statements', ratios: 'Ratios & covenants', valuation: 'Valuation' };
+  const TITLES = { dashboard: 'Overview', spread: 'Company & actuals', assume: 'Forecast assumptions', segments: 'Revenue by product', fixed: 'Capex', debt: 'Loans & financing', statements: 'Financial statements', ratios: 'KPIs', valuation: 'Valuation' };
   function pageHeader() {
     const p = PAGES[tab] || PAGES.dashboard;
     return '<div class="page-h"><div class="t">' + (p[0] ? '<div class="step-tag">' + esc(p[0]) + '</div>' : '') + '<h1>' + esc(p[1]) + '</h1><p>' + esc(p[2]) + '</p></div></div>';
@@ -674,13 +679,13 @@
   function addItem(list) {
     const id = SVStore.uid('r');
     if (list === 'segments') {
-      state.segments.push({ id, name: 'Segment ' + (state.segments.length + 1), enabled: true, histVolume: [], histPrice: [], volume: { method: 'growth', values: blankArr() }, price: { method: 'growth', values: blankArr() }, cogsPct: blankArr() });
+      state.segments.push({ id, name: 'Product ' + (state.segments.length + 1), enabled: true, histVolume: [], histPrice: [], volume: { method: 'growth', values: blankArr() }, price: { method: 'growth', values: blankArr() }, cogsPct: blankArr() });
     } else if (list === 'debt.existing') {
-      state.debt.existing.push({ id, name: 'Tranche ' + (state.debt.existing.length + 1), kind: 'senior', rate: 0, cp0: 0, lt0: 0, years: 5, cp: blankArr() });
+      state.debt.existing.push({ id, name: 'Loan ' + (state.debt.existing.length + 1), rate: 0, cp0: 0, lt0: 0, years: 5, cp: blankArr() });
     } else if (list === 'debt.leases') {
       state.debt.leases.push({ id, name: 'Lease ' + (state.debt.leases.length + 1), pv0: 0, rate: 0, payment: blankArr(), exec: blankArr() });
     } else if (list === 'debt.newDebt') {
-      state.debt.newDebt.push({ id, name: 'New tranche ' + (state.debt.newDebt.length + 1), sub: false, rate: 0, draw: blankArr(), cp: blankArr() });
+      state.debt.newDebt.push({ id, name: 'New loan ' + (state.debt.newDebt.length + 1), rate: 0, draw: blankArr(), cp: blankArr() });
     } else if (list === 'covenants') {
       state.covenants.push({ id, metric: 'current', op: '>=', threshold: 1 });
     }
@@ -774,12 +779,11 @@
     }
     if (cmd === 'tranchesFromSpread') {
       const H = res.H - 1, V = res.V;
-      const mk = (kind, name, cp, lt) => ({ id: SVStore.uid('d'), name, kind, rate: 0, cp0: Math.round(cp), lt0: Math.round(lt), years: 5, cp: new Array(P()).fill(0).map((_, k) => (k < 5 ? Math.round(lt / 5) : 0)) });
+      const mk = (name, cp, lt) => ({ id: SVStore.uid('d'), name, rate: 0, cp0: Math.round(cp), lt0: Math.round(lt), years: 5, cp: new Array(P()).fill(0).map((_, k) => (k < 5 ? Math.round(lt / 5) : 0)) });
       const add = [];
-      if (V.cpSeniorExisting[H] + V.ltSeniorExisting[H] > 0) add.push(mk('senior', 'Existing senior debt', V.cpSeniorExisting[H], V.ltSeniorExisting[H]));
-      if (V.cpTax[H] + V.ltTax[H] > 0) add.push(mk('tax', 'Existing tax liability', V.cpTax[H], V.ltTax[H]));
-      if (!add.length) { alert('The last historical year has no senior debt or tax liability balances to run off.'); return; }
-      const rateGuess = -V.intExisting[H] / Math.max(1, SV.fundedDebt(V, H));
+      if (V.debtCurrent[H] + V.debtNonCurrent[H] > 0) add.push(mk('Existing borrowings', V.debtCurrent[H], V.debtNonCurrent[H]));
+      if (!add.length) { alert('The last actual year has no borrowings to repay.'); return; }
+      const rateGuess = -V.interest[H] / Math.max(1, SV.fundedDebt(V, H));
       add.forEach(t => { t.rate = Math.round(rateGuess * 1000) / 10; });
       state.debt.existing = state.debt.existing.concat(add);
       changed(true);
@@ -804,9 +808,9 @@
     out.push(['Line item'].concat(idx.map(yl)).map(q).join(','));
     const block = (title, rows) => { out.push(q(title)); rows.forEach(r => out.push([q(r[0])].concat(idx.map(i => n(r[1][i]))).join(','))); out.push(''); };
     block('INCOME STATEMENT', lines().filter(l => l.st === 'is' || l.st === 'memo').map(l => [l.label, res.V[l.key]]));
-    block('BALANCE SHEET', lines().filter(l => ['ca', 'fa', 'nca', 'cl', 'ncl', 'grey', 'eq'].indexOf(l.st) >= 0).map(l => [l.label, res.V[l.key]]));
+    block('BALANCE SHEET', lines().filter(l => ['ca', 'fa', 'nca', 'cl', 'ncl', 'eq'].indexOf(l.st) >= 0).map(l => [l.label, res.V[l.key]]));
     block('CASH FLOW', CF_ROWS.map(r => [r[1], res.cf[r[0]]]));
-    block('RATIOS', RATIO_GROUPS.reduce((acc, g) => acc.concat(g[1].map(r => [g[0] + ' - ' + r[1], res.ratios[r[0]]])), []));
+    block('KPIS', RATIO_GROUPS.reduce((acc, g) => acc.concat(g[1].map(r => [g[0] + ' - ' + r[1], res.ratios[r[0]]])), []));
     const d = res.dcf, pad = a => new Array(res.H).fill(NaN).concat(a);
     block('DCF (projected years)', [['EBIT', pad(d.rows.ebit)], ['Tax on EBIT', pad(d.rows.taxOnEbit)], ['D&A', pad(d.rows.da)], ['Capex (net)', pad(d.rows.capex)], ['Change in working capital', pad(d.rows.chgWC)], ['FCFF', pad(d.rows.fcff)], ['Discount factor', pad(d.rows.factor)], ['PV of FCFF', pad(d.rows.pv)]]);
     [['WACC', d.wacc], ['Terminal value', d.tv], ['PV of terminal value', d.pvTV], ['Enterprise value', d.ev], ['Equity value', d.bridge.equity], ['Value per share', d.perShare]].forEach(r => out.push(q(r[0]) + ',' + n(r[1])));

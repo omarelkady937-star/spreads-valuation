@@ -1,8 +1,8 @@
 # Spreads & Valuation
 
-A desktop app for financial spreading, projections, credit analysis and DCF valuation.
+A financial model and valuation app for company finance teams, small business owners and financial analysts: actuals, forecast, the three financial statements, about 20 KPIs and a DCF valuation.
 
-It rebuilds the line items and formula logic of a bank-style spreading workbook. The workbook has five sheets: Spreads, Inc Stat Proj, Fixed Assets Proj, LTD Runoff and New Finance. No numbers were taken from the workbook. The app also adds a valuation.
+It started from the line items and formula logic of a bank-style spreading workbook (no numbers were taken from the workbook). Version 2 reshapes it for companies: a standard chart of about 60 lines, a standard indirect cash flow statement, and company KPIs instead of bank credit ratios. Models saved in the old layout open and are upgraded automatically.
 
 The app ships with a **fictional demo company** so every screen works right away. **New blank** starts an empty template.
 
@@ -11,7 +11,7 @@ The app ships with a **fictional demo company** so every screen works right away
 - **Install as an app:** run `powershell -ExecutionPolicy Bypass -File install.ps1`. It copies the app to `%LOCALAPPDATA%\Programs\SpreadsValuation` and adds **Spreads & Valuation** shortcuts to the Start menu and the desktop. The app opens in its own Microsoft Edge window and needs no server.
 - **Remove:** run `uninstall.ps1` from the install folder.
 - **Develop:** run `python tools/serve.py 8767` (a local server with caching off), then open http://127.0.0.1:8767/.
-- **Tests:** open `tests/engine.test.html`. It runs 22 engine checks.
+- **Tests:** open `tests/engine.test.html`. It runs 30 engine checks.
 
 ## Using the app
 
@@ -19,19 +19,19 @@ The left sidebar walks you through five steps, and each page explains what to do
 
 | Page | What it does |
 |---|---|
-| Overview | A written summary of the plan ("What the model says"), the key figures, charts, a valuation summary, and the checks and covenants. |
-| 1 · Company & history | Years, currency and units, then the actual income statement and balance sheet (up to 10 years). It shows whether each year balances. Unused lines are hidden; tick **Show all lines** to see them. |
+| Overview | A written summary of the plan ("What the model says"), the key figures, charts, a valuation summary, and the checks and any loan covenants. |
+| 1 · Company & actuals | Years, currency and units, then the actual income statement and balance sheet (up to 10 years). It shows whether each year balances. Unused lines are hidden; tick **Show all lines** to see them. |
 | 2 · Forecast assumptions | **Simple** view: about 15 key drivers as cards, each with one value for every year, its historical average and the resulting first-year figure. **Detailed** view: every line and every year, with a choice of forecasting method. |
-| 3 · Sales by product (optional) | Sales and cost of sales built up as volume × price per product (the template's *Inc Stat Proj* sheet). |
-| 4 · Investment (capex) | Additions and disposals for each asset class, with gains on sale (*Fixed Assets Proj*). |
-| 5 · Debt & funding | Runoff of existing debt (*LTD Runoff*), leases, a revolver and new loans (*New Finance*). Shows any funding gap. |
-| Financial statements | Income statement, balance sheet and cash flow for every year. |
-| Ratios & covenants | The full fact sheet and your own covenant tests, marked pass or fail. |
+| 3 · Revenue by product (optional) | Revenue and cost of sales built up as volume × price per product. |
+| 4 · Investment (capex) | Additions and disposals for each asset class, with gains on sale. |
+| 5 · Loans & financing | Repayment of existing loans, leases (IFRS 16), a credit line and new loans. Shows any cash shortfall that still needs financing. |
+| Financial statements | Income statement, balance sheet and a standard cash flow statement (operating, investing, financing, free cash flow) for every year. |
+| KPIs | About 20 KPIs in six groups (growth, profitability, efficiency incl. the cash conversion cycle, liquidity, leverage, returns), plus optional loan covenant tests marked pass or fail. |
 | Valuation | WACC build-up, FCFF, terminal value, the bridge from enterprise to equity value, value per share and a sensitivity grid. |
 
 ### Your own line items
 
-Every section of the income statement and balance sheet has **+ Add line** buttons: on *Company & history*, and on *Financial statements* (where clicking one takes you to *Company & history*). The income statement offers two kinds, **+ Operating cost** (above EBIT) and **+ Other income / expense** (below EBIT). You can rename or remove added lines.
+Every section of the income statement and balance sheet has **+ Add line** buttons: on *Company & actuals*, and on *Financial statements* (where clicking one takes you to *Company & actuals*). The income statement offers two kinds, **+ Operating cost** (above EBIT) and **+ Other income / expense** (below EBIT). You can rename or remove added lines.
 
 Added lines are summed into their section's totals. Changes in balance-sheet lines flow into the cash flow, and the lines are forecast like any other line. A new line starts as "hold last year"; you can change that in *Forecast assumptions*.
 
@@ -40,7 +40,7 @@ Added lines are summed into their section's totals. Changes in balance-sheet lin
 - **Growth % on any line.** Every forecast driver can use *Growth %*: value = last year × (1 + rate).
 - **Implied growth.** The detailed assumptions view shows the growth each driver produces in each year. Each simple-view card shows the first forecast year's growth.
 - **↗ Ramp.** Fills a driver with a starting value plus a fixed change each year, for example 9% rising 0.5 points a year.
-- **Rate change per year.** Each loan and the revolver can have a yearly rate step (percentage points per year), and each loan shows its rate for every year.
+- **Rate change per year.** Each loan and the credit line can have a yearly rate step (percentage points per year), and each loan shows its rate for every year.
 - **Add interest to principal (PIK).** A loan's interest can be capitalised into the long-term balance instead of paid in cash. The cash flow shows it as non-cash interest, and the balance sheet still balances.
 
 ## Ask Claude
@@ -48,7 +48,7 @@ Added lines are summed into their section's totals. Changes in balance-sheet lin
 Click **✦ Ask Claude** to open a chat panel. The first time, paste your Anthropic API key (get one at console.anthropic.com). You can tick *Remember the key on this computer*. The default model is Claude Opus 5.5; Sonnet 5.5 and Haiku 5.5 are faster and cheaper options in settings.
 
 Claude can:
-- read every part of the model (statements, ratios, valuation, assumptions, debt, checks)
+- read every part of the model (statements, KPIs, valuation, assumptions, loans, checks)
 - explain results in plain language, in any language
 - change forecast drivers, valuation inputs and loan terms
 - open a page for you
@@ -66,38 +66,32 @@ Click **PDF report** at the top right, choose which sections to include, and cli
 
 The report is A4 landscape, about 10 pages for the demo company, and has a footer with page numbers on every page:
 
-1. **Cover.** Key figures, a written summary of growth, funding, covenants and value, a model-check line, and a key-figures table.
-2. **Performance at a glance.** Charts of sales, EBITDA and profit, and of free cash flow.
+1. **Cover.** Key figures, a written summary of growth, funding, any loan covenants and value, a model-check line, and a key-figures table.
+2. **Performance at a glance.** Charts of revenue, EBITDA and net profit, and of free cash flow.
 3. **Key forecast assumptions** for each year.
-4. **Income statement, balance sheet and cash flow** (empty lines are left out, and the cash flow is shown in a condensed format).
-5. **Key ratios**, each with a one-line explanation, plus the covenant test results.
+4. **Income statement, balance sheet and cash flow** (empty lines are left out; the cash flow uses the standard operating / investing / financing layout).
+5. **Key performance indicators**, each with a one-line explanation, plus any loan covenant results.
 6. **Valuation (DCF).** The cash flows, WACC, enterprise-to-equity bridge and sensitivity grid.
 7. **Glossary and method notes.**
 
 With more than 13 years in the model, the tables show the last 2 actual years plus the forecast unless you pick **All years**. `docs/sample-report.pdf` is an example made from the demo company.
 
-## How the model works (template logic)
+## How the model works
 
-- **Signs.** Internally, expenses, contra accounts and dividends are negative, as in the template. You type them as positive numbers. Lines marked ± take their sign.
-- **Drivers.** Each projected line uses one of these methods: growth %, an amount, hold last year, % of sales, % of COGS, days of sales, days of COGS, days of COGS + SG&A, % of gross plant, % of goodwill or intangibles, % of receivables, tax rate, payout ratio, coupon, yield on securities, % of tax expense, or % of dividends. The template switched between "ratio" and "amount" with its |x| < 1 rule; here you pick the method explicitly.
-- **Depreciation** = rate × (prior gross plant + net book additions).
-- **Current tax** = rate × (NPBT − provisions). **Deferred tax** = rate × (NPBT − goodwill impairment). Both are charged only when NPBT is positive.
-- **Common dividends** = payout × NPAUI, when NPAUI is positive. **Retained earnings** = opening + NPAUI − dividends + other adjustments.
-- **Debt runoff.** Each year the LT balance falls by that year's current portion, and the current portion is repaid the following year. Interest = (CP + LT + ½ prior CP) × rate.
-- **Leases.** Interest = opening PV × rate. Principal = payment − interest − executory costs.
-- **Balance-sheet plug.** If assets exceed liabilities and equity, the shortfall appears as a *new money need* liability. A surplus appears as *excess marketable securities*. **Size to funding gap** sets the revolver to close the gap, iterating because the revolver's interest also widens it. The projected cash flow reconciles to the change in cash.
-- **DCF.** FCFF = EBIT × (1 − t) + D&A + net capex (including disposal proceeds and intangibles) + change in operating working capital. WACC uses a CAPM cost of equity and a target debt weight. Mid-year discounting is optional, and the terminal value is discounted from year N. The equity bridge, at the end of the last historical year, deducts funded debt, minority interest and preferred stock, and adds cash, marketable securities and (optionally) investments.
-
-### Template issues fixed
-
-- Some projection formulas referred back two years (`F` instead of `G`) for building and accumulated depreciation. Here every roll-forward uses the prior year.
-- `#REF!` errors in the down-payment and due-to-sister-company rows (cash flow, days and structure ratios) are rebuilt from the intended lines.
-- Advance payments and dividends payable used the signed COGS and dividends. Here they use the absolute base.
-- The new-money-need plug is now a balance-sheet liability, so projected balance sheets balance and the cash flow reconciles.
+- **Signs.** Internally, expenses, contra accounts and dividends are negative, You type them as positive numbers. Lines marked ± take their sign.
+- **Drivers.** Each forecast line uses one of these methods: growth %, an amount, hold last year, % of revenue, % of cost of sales, days of revenue, days of cost of sales, days of costs (cost of sales + SG&A), % of gross PP&E, % of intangibles, tax rate, payout ratio, yield on short-term investments, or % of income tax.
+- **Depreciation** = rate × (prior gross PP&E + net book additions).
+- **Income tax** = rate × profit before tax, charged only when profit before tax is positive.
+- **Dividends** = payout × net profit, when net profit is positive. **Retained earnings** = opening + net profit − dividends + other changes.
+- **Loan repayment.** Each year the long-term balance falls by that year's current portion, and the current portion is repaid the following year. Interest = (CP + LT + ½ prior CP) × rate.
+- **Leases.** Interest = opening lease liability × rate. Principal = payment − interest − service costs.
+- **Balancing item.** If assets exceed liabilities and equity, the shortfall appears as *financing needed* (a liability). A surplus appears as *surplus cash invested*. **Size to cash shortfall** sets the credit line to close the gap, iterating because its interest also widens it. The forecast cash flow reconciles to the change in cash.
+- **Cash flow.** Indirect method: net profit + depreciation and amortisation − gains on asset sales + non-cash (PIK) interest + change in working capital = cash from operations; then investing and financing activities. Free cash flow = cash from operations − capex − intangibles.
+- **DCF.** FCFF = EBIT × (1 − t) + D&A + net capex (including disposal proceeds and intangibles) + change in operating working capital. WACC uses a CAPM cost of equity and a target debt weight. Mid-year discounting is optional, and the terminal value is discounted from year N. The equity bridge, at the end of the last actual year, deducts borrowings and adds cash, short-term investments and (optionally) long-term investments.
 
 ## Data
 
-The model saves itself automatically inside the app. **Export model** writes a JSON file and **Import…** reads it back. **Export CSV** writes the statements, cash flow, ratios and DCF for every year.
+The model saves itself automatically inside the app. **Export model** writes a JSON file and **Import…** reads it back. **Export CSV** writes the statements, cash flow, KPIs and DCF for every year.
 
 ## Code layout
 

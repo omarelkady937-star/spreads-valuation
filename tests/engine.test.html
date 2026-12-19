@@ -42,18 +42,18 @@
     test('sales growth driver', () => {
       near(r.V.sales[r.H], r.V.sales[r.H - 1] * 1.12, 1e-6);
     });
-    test('days-of-sales receivables and %-of-AR allowance', () => {
-      const i = r.H; near(r.V.ar[i], r.V.sales[i] * 60 / 365, 1e-6); near(r.V.allowance[i], -r.V.ar[i] * 0.02, 1e-6);
+    test('days-of-revenue receivables and days-of-cost inventory', () => {
+      const i = r.H; near(r.V.ar[i], r.V.sales[i] * 59 / 365, 1e-6); near(r.V.inventory[i], -r.V.cogs[i] * 90 / 365, 1e-6);
     });
     test('fixed asset roll-forward and gain on disposal', () => {
       const i = r.H + 2, p = i - 1;
       near(r.V.machinery[i], r.V.machinery[p] + 500000 - 100000);
       near(r.V.gainSale[i], 20000 - (100000 - 90000));
-      near(r.V.accumDep[i], r.V.accumDep[p] + 90000 + r.V.depCogs[i] + r.V.depOpex[i]);
+      near(r.V.accumDep[i], r.V.accumDep[p] + 90000 + r.V.depOpex[i]);
     });
-    test('depreciation = % × (prior gross plant + net book additions)', () => {
+    test('depreciation = % × (prior gross PP&E + net book additions)', () => {
       const i = r.H, base = r.V.grossPlant[i - 1] + (60000 + 450000 + 100000);
-      near(r.V.depCogs[i], -base * 0.044, 1e-6);
+      near(r.V.depOpex[i], -base * 0.051, 1e-6);
     });
     test('existing tranche runoff and interest (CP + LT + ½ prior CP) × rate', () => {
       const t = r.schedules.ed.tranches[0];
@@ -65,12 +65,12 @@
       near(t.lt[1], 600000); near(t.cp[3], 120000); near(t.lt[3], 480000);
       near(t.interest[1], 600000 * 0.17); near(t.interest[4], (120000 + 360000 + 60000) * 0.17);
     });
-    test('tax = rate × (NPBT − provisions) when NPBT > 0', () => {
-      const i = r.H; near(r.V.currentTax[i], -0.225 * (r.V.npbt[i] - r.V.provisions[i]), 1e-6);
+    test('tax = rate × profit before tax when it is positive', () => {
+      const i = r.H; near(r.V.currentTax[i], -0.225 * r.V.npbt[i], 1e-6);
     });
     test('payout dividends and retained-earnings roll-forward', () => {
       const i = r.H; near(r.V.commonDiv[i], -demo.assume.commonDiv.values[0] / 100 * r.V.npaui[i], 1e-6);
-      near(r.V.reClosing[i], r.V.reClosing[i - 1] + r.V.npaui[i] + r.V.prefDiv[i] + r.V.commonDiv[i] + r.V.otherAdj[i], 1e-6);
+      near(r.V.reClosing[i], r.V.reClosing[i - 1] + r.V.npaui[i] + r.V.commonDiv[i] + r.V.otherAdj[i], 1e-6);
     });
     test('lease schedule: principal = payment − interest; CP = next year principal', () => {
       const s = clone(demo);
@@ -82,11 +82,11 @@
     test('lease-funded model still balances and reconciles', () => {
       const s = clone(demo);
       s.debt.leases = [{ id: 'l', name: 'Lease', pv0: 50000, rate: 12, payment: new Array(10).fill(15000), exec: new Array(10).fill(500) }];
-      s.hist.cpLease = [0, 0, 0, 0, 9000]; s.hist.ltLease = [0, 0, 0, 0, 41000]; s.hist.cash[4] += 50000;
+      s.hist.debtCurrent[4] += 9000; s.hist.debtNonCurrent[4] += 41000; s.hist.cash[4] += 50000;
       const x = SV.run(s);
       for (let i = x.H; i < x.N; i++) { near(x.V.check[i], 0, 0.01); near(x.cf.reconcile[i], 0, 0.01); }
     });
-    test('segment build-up overrides sales and COGS', () => {
+    test('product build-up overrides revenue and cost of sales', () => {
       const s = clone(demo);
       s.useSegments = true;
       s.segments = [{ id: 'a', name: 'A', histVolume: [0, 0, 0, 0, 1000], histPrice: [0, 0, 0, 0, 5], volume: { method: 'growth', values: new Array(10).fill(10) }, price: { method: 'value', values: new Array(10).fill(6) }, cogsPct: new Array(10).fill(50) }];
@@ -104,7 +104,7 @@
       near(d.sumPV, sum, 1e-3);
       near(d.tv, d.rows.fcff[d.rows.fcff.length - 1] * (1 + d.g) / (d.wacc - d.g), 1e-3);
       near(d.ev, d.sumPV + d.tv / Math.pow(1 + d.wacc, r.P), 1e-3);
-      const b = d.bridge; near(b.equity, d.ev - b.debt + b.cash - b.minority - b.pref + b.invest, 1e-3);
+      const b = d.bridge; near(b.equity, d.ev - b.debt + b.cash + b.invest, 1e-3);
       near(d.perShare, b.equity / d.shares, 1e-9);
     });
     test('DCF: FCFF = EBIT − tax + D&A + capex + ΔWC', () => {
@@ -150,10 +150,10 @@
       s.debt.newDebt[0].pik = true;
       const x = SV.run(s), t = x.schedules.nf.tranches[0], k = 1, i = x.H + k;
       near(t.pik[k], t.interest[k]); near(t.lt[k], 600000 + t.interest[k], 1e-6);
-      near(x.cf.pikAdded[i], t.interest[k], 1e-6);
+      near(x.cf.addPik[i], t.interest[k], 1e-6);
       for (let j = x.H; j < x.N; j++) { near(x.V.check[j], 0, 0.01); near(x.cf.reconcile[j], 0, 0.01); }
-      // cash interest falls by exactly the capitalised amount
-      near(x.cf.interestPaid[i] + x.cf.pikAdded[i], x.V.intExisting[i] + x.V.intNew[i] + t.interest[k], 1e-6);
+      // the capitalised interest is a non-cash add-back, not new borrowing
+      near(x.cf.chgDebt[i] + x.cf.addPik[i], (x.V.debtCurrent[i] + x.V.debtNonCurrent[i]) - (x.V.debtCurrent[i - 1] + x.V.debtNonCurrent[i - 1]), 1e-6);
     });
     test('PIK on an existing tranche still balances', () => {
       const s = clone(demo); s.debt.existing[0].pik = true; s.debt.existing[0].rateStep = 1;
@@ -182,8 +182,40 @@
       near(x.V.tcl[H - 1], base.V.tcl[H - 1] + 100, 1e-6, 'current liabilities include the added line');
       for (let j = 0; j < H; j++) near(x.V.check[j], 0, 1e-6, 'history balances in ' + x.years[j]);
       for (let j = H; j < x.N; j++) { near(x.V.check[j], 0, 0.01); near(x.cf.reconcile[j], 0, 0.01); }
-      near(x.cf.chgCustomCur[H], -30, 1e-6); near(x.cf.chgCustomLT[H], -100, 1e-6);
+      near(x.cf.chgCustomCur[H], -30, 1e-6); near(x.cf.chgCustomNCA[H], -100, 1e-6);
       ok(SV.linesFor(s).findIndex(l => l.key === 'c_a') === SV.linesFor(s).findIndex(l => l.key === 'otherAmort') + 1, 'placed after its anchor');
+    });
+    test('cash flow sections add up; free cash flow = operating cash − capex − intangibles', () => {
+      for (let i = 1; i < r.N; i++) {
+        near(r.cf.netCashFlow[i], r.cf.cfo[i] + r.cf.cfi[i] + r.cf.cff[i], 1e-6);
+        near(r.cf.fcf[i], r.cf.cfo[i] + r.cf.capex[i] + r.cf.chgIntang[i], 1e-6);
+        near(r.cf.cfo[i], r.cf.npaui[i] + r.cf.addDA[i] + r.cf.lessGain[i] + r.cf.addPik[i] + r.cf.chgWC[i], 1e-6);
+      }
+    });
+    test('KPIs: cash conversion cycle, EBITDA margin and about 20 KPIs', () => {
+      const i = r.H; near(r.ratios.ccc[i], r.ratios.arDays[i] + r.ratios.invDays[i] - r.ratios.apDays[i], 1e-9);
+      near(r.ratios.ebitdaPct[i], (r.V.ebit[i] - r.V.depOpex[i] - r.V.otherAmort[i]) / r.V.sales[i], 1e-9);
+      const n = SV.RATIO_GROUPS.reduce((t, g) => t + g[1].length, 0); ok(n >= 18 && n <= 24, n + ' KPIs');
+    });
+    test('models saved in the old bank layout open, upgrade and still balance', () => {
+      const s = clone(demo), h = s.hist, half = a => a.map(x => Math.round(x / 2)), rest = (a, b) => a.map((x, i) => x - b[i]);
+      // rebuild a version-1 file: split the new lines back into the old bank-template lines
+      h.rm = half(h.inventory); h.fg = rest(h.inventory, h.rm); delete h.inventory;
+      h.stdExisting = half(h.debtCurrent); h.cpSeniorExisting = rest(h.debtCurrent, h.stdExisting); delete h.debtCurrent;
+      h.ltSeniorExisting = h.debtNonCurrent; delete h.debtNonCurrent;
+      h.otherNCL1 = half(h.otherNCL); h.minorityInt = rest(h.otherNCL, h.otherNCL1); delete h.otherNCL;
+      h.legal = half(h.otherReserves); h.general = rest(h.otherReserves, h.legal); delete h.otherReserves;
+      h.intExisting = h.interest; delete h.interest;
+      h.fx = h.otherIncome; delete h.otherIncome;
+      s.assume.rm = { method: 'daysCogs', values: new Array(10).fill(50) }; s.assume.fg = { method: 'daysCogs', values: new Array(10).fill(40) }; delete s.assume.inventory;
+      s.covenants.push({ id: 'old', metric: 'copatCov', op: '>=', threshold: 1 });
+      s.version = 1;
+      const m = SVStore.normalise(s), x = SV.run(m);
+      ok(m.version === 2, 'upgraded');
+      for (let i = 0; i < x.N; i++) near(x.V.check[i], 0, 0.5, 'balances in ' + x.years[i]);
+      for (let i = 0; i < x.H; i++) { near(x.V.npaui[i], r.V.npaui[i], 1e-6, 'same profit'); near(x.V.totalAssets[i], r.V.totalAssets[i], 1e-6, 'same assets'); }
+      near(m.assume.inventory.values[0], 90, 1e-9, 'inventory days combined');
+      ok(!m.covenants.some(c => c.metric === 'copatCov'), 'removed covenant metric dropped');
     });
     test('blank template runs without errors', () => {
       const x = SV.run(SVStore.blank());

@@ -1,16 +1,16 @@
 /*
  * Spreads & Valuation — calculation engine (pure, no DOM).
  *
- * Rebuilds the logic of a bank-style financial spreading template:
- *   Spreads (income statement, balance sheet, cash flow, fact sheet, covenants),
- *   Inc Stat Proj (segment volume × price), Fixed Assets Proj, LTD Runoff, New Finance
- * and adds a DCF valuation (FCFF + WACC).
+ * A company financial model for small finance teams and analysts:
+ *   income statement, balance sheet and a standard (IFRS-style, indirect) cash flow statement,
+ *   forecast drivers per line, products (volume × price), capex, loans/leases/revolver,
+ *   about 20 KPIs, optional loan covenants, and a DCF valuation (FCFF + WACC).
  *
  * Sign convention (internal): revenue/assets/liabilities/equity positive; expenses, contra
- * accounts and dividends negative — the same as the template. Users type natural (positive)
- * amounts for expense lines; LINE.sign converts them.
+ * accounts and dividends negative. Users type natural (positive) amounts for expense lines;
+ * LINE.sign converts them.
  *
- * Years: index 0..H-1 are historical (spread inputs), H..H+P-1 are projections.
+ * Years: index 0..H-1 are actual (historical inputs), H..H+P-1 are forecast.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -18,147 +18,97 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // ---------------------------------------------------------------- line catalogue
-  // kind: 'in' = input line (historical input + projection method), 'calc' = formula, 'sched' = from a schedule
-  // (historical input, projected by a schedule), 'hist' = historical input only (0 in projections)
-  const M = {
-    growth: 'Growth %', value: 'Amount', flat: 'Hold last year', pctSales: '% of sales', pctCogs: '% of COGS',
-    daysSales: 'Days of sales', daysCogs: 'Days of COGS', daysCogsSga: 'Days of COGS+SG&A',
-    pctGrossPlant: '% of gross plant', pctGoodwill: '% of goodwill', pctOtherIntang: '% of other intangibles',
-    pctAR: '% of receivables', taxRate: 'Tax rate %', payout: 'Payout % of NPAUI', coupon: 'Coupon % of pref. stock',
-    rateSecurities: 'Yield % on securities', pctTax: '% of tax expense', pctDiv: '% of common dividends'
-  };
-  const PCT_METHODS = { growth: 1, pctSales: 1, pctCogs: 1, pctGrossPlant: 1, pctGoodwill: 1, pctOtherIntang: 1, pctAR: 1, taxRate: 1, payout: 1, coupon: 1, rateSecurities: 1, pctTax: 1, pctDiv: 1 };
+  const MODEL_VERSION = 2;
 
+  // ---------------------------------------------------------------- forecast methods
+  const M = {
+    growth: 'Growth %', value: 'Amount', flat: 'Hold last year', pctSales: '% of revenue', pctCogs: '% of cost of sales',
+    daysSales: 'Days of revenue', daysCogs: 'Days of cost of sales', daysCogsSga: 'Days of costs (cost of sales + SG&A)',
+    pctGrossPlant: '% of gross PP&E', pctOtherIntang: '% of intangible assets',
+    taxRate: 'Tax rate % of profit before tax', payout: 'Payout % of net profit',
+    rateSecurities: 'Yield % on short-term investments', pctTax: '% of income tax'
+  };
+  const PCT_METHODS = { growth: 1, pctSales: 1, pctCogs: 1, pctGrossPlant: 1, pctOtherIntang: 1, taxRate: 1, payout: 1, rateSecurities: 1, pctTax: 1 };
+
+  // ---------------------------------------------------------------- line catalogue
+  // kind: 'in' = input line (actual input + forecast method), 'calc' = formula,
+  // 'sched' = actual input, forecast by a schedule (capex, loans)
   function L(key, label, st, sign, kind, methods, extra) {
     return Object.assign({ key, label, st, sign, kind, methods: methods || null, def: methods ? methods[0] : null }, extra || {});
   }
   const V = ['value', 'flat'], F = ['flat', 'value'];
   const LINES = [
     // ---- income statement
-    L('sales', 'Net sales', 'is', 1, 'in', ['growth', 'value', 'flat']),
-    L('cogs', 'Cost of goods sold', 'is', -1, 'in', ['pctSales', 'value']),
-    L('depCogs', 'Depreciation (in COGS)', 'is', -1, 'in', ['pctGrossPlant', 'value']),
+    L('sales', 'Revenue', 'is', 1, 'in', ['growth', 'value', 'flat']),
+    L('cogs', 'Cost of sales', 'is', -1, 'in', ['pctSales', 'value']),
     L('grossProfit', 'Gross profit', 'is', 1, 'calc', null, { total: 1 }),
+    L('sga', 'Selling, general & admin expenses', 'is', -1, 'in', ['pctSales', 'value']),
+    L('rnd', 'Research & development', 'is', -1, 'in', ['pctSales', 'value']),
+    L('provisions', 'Other operating expenses', 'is', -1, 'in', ['pctSales', 'value']),
     L('depOpex', 'Depreciation', 'is', -1, 'in', ['pctGrossPlant', 'value']),
-    L('sga', 'SG&A expense', 'is', -1, 'in', ['pctSales', 'value']),
-    L('provisions', 'Provisions', 'is', -1, 'in', ['pctSales', 'value']),
-    L('rnd', 'R&D', 'is', -1, 'in', ['pctSales', 'value']),
-    L('goodwillImp', 'Goodwill impairment', 'is', -1, 'in', ['pctGoodwill', 'value']),
-    L('otherAmort', 'Other amortization', 'is', -1, 'in', ['pctOtherIntang', 'value']),
-    L('ebit', 'Net operating profit (EBIT)', 'is', 1, 'calc', null, { total: 1 }),
-    L('intExisting', 'Interest expense — existing debt', 'is', -1, 'sched', null, { src: 'Debt › existing tranches & leases' }),
-    L('intNew', 'Interest expense — new debt', 'is', -1, 'sched', null, { src: 'Debt › new financing' }),
-    L('provisionCharge', 'Provision (charge) / release', 'is', 1, 'in', V, { signed: 1 }),
-    L('intIncome', 'Interest income', 'is', 1, 'in', ['rateSecurities', 'value']),
-    L('divIncome', 'Dividend income', 'is', 1, 'in', F),
-    L('provisionTax', 'Provision for tax', 'is', 1, 'in', V, { signed: 1 }),
-    L('fx', 'FX gain / (loss)', 'is', 1, 'in', V, { signed: 1 }),
-    L('sundry1', 'Sundry income / (expense)', 'is', 1, 'in', V, { signed: 1 }),
-    L('sundry2', 'Sundry income / (expense) 2', 'is', 1, 'in', V, { signed: 1 }),
-    L('npbt', 'Net profit before tax', 'is', 1, 'calc', null, { total: 1 }),
-    L('currentTax', 'Current tax expense', 'is', -1, 'in', ['taxRate', 'value']),
-    L('deferredTax', 'Deferred tax expense', 'is', -1, 'in', ['value', 'taxRate']),
-    L('totalTax', 'Total tax expense', 'is', 1, 'calc', null, { sub: 1 }),
-    L('npat', 'Net profit after tax', 'is', 1, 'calc', null, { total: 1 }),
-    L('minority', 'Minority interest expense', 'is', -1, 'in', F),
-    L('gainSale', 'Gain / (loss) on sale of plant', 'is', 1, 'sched', null, { signed: 1, src: 'Fixed assets › dispositions' }),
-    L('unusual1', 'Other unusual item', 'is', 1, 'in', V, { signed: 1 }),
-    L('unusual2', 'Other unusual item 2', 'is', 1, 'in', V, { signed: 1 }),
-    L('npaui', 'Net profit after unusual items (NPAUI)', 'is', 1, 'calc', null, { total: 1 }),
-    L('prefDiv', 'Preferred dividends', 'is', -1, 'in', ['coupon', 'value']),
-    L('commonDiv', 'Common dividends', 'is', -1, 'in', ['payout', 'value']),
-    L('otherAdj', 'Other adjustment to R/E', 'is', 1, 'in', V, { signed: 1 }),
-    L('chgRE', 'Total change in retained earnings', 'is', 1, 'calc', null, { total: 1 }),
+    L('otherAmort', 'Amortisation', 'is', -1, 'in', ['pctOtherIntang', 'value']),
+    L('ebit', 'Operating profit (EBIT)', 'is', 1, 'calc', null, { total: 1 }),
+    L('intIncome', 'Finance income', 'is', 1, 'in', ['rateSecurities', 'value']),
+    L('interest', 'Finance costs (interest)', 'is', -1, 'sched', null, { src: 'Loans' }),
+    L('otherIncome', 'Other income / (expense)', 'is', 1, 'in', V, { signed: 1 }),
+    L('gainSale', 'Gain / (loss) on asset sales', 'is', 1, 'sched', null, { signed: 1, src: 'Capex › disposals' }),
+    L('npbt', 'Profit before tax', 'is', 1, 'calc', null, { total: 1 }),
+    L('currentTax', 'Income tax', 'is', -1, 'in', ['taxRate', 'value']),
+    L('npaui', 'Net profit', 'is', 1, 'calc', null, { grand: 1 }),
+    L('commonDiv', 'Dividends', 'is', -1, 'in', ['payout', 'value']),
+    L('otherAdj', 'Other changes in retained earnings', 'is', 1, 'in', V, { signed: 1 }),
+    L('chgRE', 'Change in retained earnings', 'is', 1, 'calc', null, { total: 1 }),
     L('stockPrice', 'Share price (year end)', 'memo', 1, 'in', ['flat', 'value', 'growth'], { raw: 1 }),
-    L('shares', 'Common shares outstanding', 'memo', 1, 'in', F, { raw: 1 }),
+    L('shares', 'Shares outstanding', 'memo', 1, 'in', F, { raw: 1 }),
 
     // ---- assets
-    L('cash', 'Cash', 'ca', 1, 'in', ['pctSales', 'value', 'flat']),
-    L('mktSec', 'Marketable securities', 'ca', 1, 'in', F),
-    L('excessSec', 'Marketable securities — excess (plug)', 'ca', 1, 'calc'),
-    L('ar', 'Accounts receivable', 'ca', 1, 'in', ['daysSales', 'pctSales', 'value']),
-    L('allowance', 'Less: allowances', 'ca', -1, 'in', ['pctAR', 'value']),
-    L('netAR', 'Net receivables', 'ca', 1, 'calc', null, { sub: 1 }),
-    L('rm', 'Raw materials', 'ca', 1, 'in', ['daysCogs', 'pctSales', 'value']),
-    L('wip', 'Work in progress', 'ca', 1, 'in', ['daysCogs', 'pctSales', 'value']),
-    L('fg', 'Finished goods', 'ca', 1, 'in', ['daysCogs', 'pctSales', 'value']),
-    L('otherInv', 'Other inventory', 'ca', 1, 'in', ['daysCogs', 'pctSales', 'value']),
-    L('totalInv', 'Total inventory', 'ca', 1, 'calc', null, { sub: 1 }),
-    L('advPay', 'Advance payments', 'ca', 1, 'in', ['pctCogs', 'value', 'flat']),
-    L('dueFromSisterOp', 'Due from sister co. (operational)', 'ca', 1, 'in', ['daysSales', 'value', 'flat']),
+    L('cash', 'Cash and cash equivalents', 'ca', 1, 'in', ['pctSales', 'value', 'flat']),
+    L('mktSec', 'Short-term investments', 'ca', 1, 'in', F),
+    L('excessSec', 'Surplus cash invested (balancing item)', 'ca', 1, 'calc'),
+    L('ar', 'Trade receivables', 'ca', 1, 'in', ['daysSales', 'pctSales', 'value']),
+    L('inventory', 'Inventory', 'ca', 1, 'in', ['daysCogs', 'pctSales', 'value']),
+    L('advPay', 'Advances to suppliers', 'ca', 1, 'in', ['pctCogs', 'value', 'flat']),
     L('otherCA', 'Other current assets', 'ca', 1, 'in', ['pctSales', 'value', 'flat']),
-    L('accruedRev', 'Accrued revenue', 'ca', 1, 'in', ['pctSales', 'value', 'flat']),
     L('tca', 'Total current assets', 'ca', 1, 'calc', null, { total: 1 }),
-    L('land', 'Land', 'fa', 1, 'sched', null, { src: 'Fixed assets' }),
-    L('building', 'Building & improvement', 'fa', 1, 'sched', null, { src: 'Fixed assets' }),
-    L('machinery', 'Machinery & equipment', 'fa', 1, 'sched', null, { src: 'Fixed assets' }),
-    L('cip', 'Other / CIP', 'fa', 1, 'sched', null, { src: 'Fixed assets' }),
-    L('grossPlant', 'Gross plant', 'fa', 1, 'calc', null, { sub: 1 }),
+    L('land', 'Land', 'fa', 1, 'sched', null, { src: 'Capex' }),
+    L('building', 'Buildings', 'fa', 1, 'sched', null, { src: 'Capex' }),
+    L('machinery', 'Machinery & equipment', 'fa', 1, 'sched', null, { src: 'Capex' }),
+    L('cip', 'Other / work in progress', 'fa', 1, 'sched', null, { src: 'Capex' }),
+    L('grossPlant', 'Gross PP&E', 'fa', 1, 'calc', null, { sub: 1 }),
     L('accumDep', 'Less: accumulated depreciation', 'fa', -1, 'sched', null, { src: 'Prior + depreciation − disposals' }),
     L('netPPE', 'Net PP&E', 'fa', 1, 'calc', null, { total: 1 }),
-    L('investments', 'Investments', 'nca', 1, 'in', F),
-    L('dueFromSisterLT', 'Due from sister co. (non-operational / LT)', 'nca', 1, 'in', F),
-    L('otherTangible', 'Other tangible assets', 'nca', 1, 'in', F),
-    L('dta', 'Deferred tax asset', 'nca', 1, 'in', F),
-    L('prepaids', 'Prepaids', 'nca', 1, 'in', F),
-    L('goodwill', 'Goodwill', 'nca', 1, 'in', F),
-    L('otherIntang', 'Other intangible assets', 'nca', 1, 'in', F),
-    L('accumAmort', 'Less: accumulated amortization', 'nca', -1, 'sched', null, { src: 'Prior + impairment + amortization' }),
-    L('netIntang', 'Net intangibles', 'nca', 1, 'calc', null, { sub: 1 }),
+    L('investments', 'Long-term investments', 'nca', 1, 'in', F),
+    L('otherTangible', 'Other non-current assets', 'nca', 1, 'in', F),
+    L('otherIntang', 'Intangible assets (incl. goodwill)', 'nca', 1, 'in', F),
+    L('accumAmort', 'Less: accumulated amortisation', 'nca', -1, 'sched', null, { src: 'Prior + amortisation' }),
+    L('netIntang', 'Net intangible assets', 'nca', 1, 'calc', null, { sub: 1 }),
     L('totalAssets', 'TOTAL ASSETS', 'nca', 1, 'calc', null, { grand: 1 }),
 
-    // ---- liabilities
-    L('stdExisting', 'Short-term borrowing — existing', 'cl', 1, 'hist'),
-    L('stdNew', 'Short-term borrowing — new (revolver)', 'cl', 1, 'sched', null, { src: 'Debt › revolver' }),
-    L('cpSeniorExisting', 'CP senior debt — existing', 'cl', 1, 'sched', null, { src: 'Debt › existing tranches' }),
-    L('cpSeniorNew', 'CP senior debt — new', 'cl', 1, 'sched', null, { src: 'Debt › new financing' }),
-    L('cpLease', 'CP capital lease', 'cl', 1, 'sched', null, { src: 'Debt › leases' }),
-    L('cpTax', 'CP tax liability', 'cl', 1, 'sched', null, { src: 'Debt › existing tranches (tax)' }),
-    L('cpSubNew', 'CP subordinated debt — new', 'cl', 1, 'sched', null, { src: 'Debt › new financing' }),
-    L('ap', 'Accounts payable', 'cl', 1, 'in', ['daysCogs', 'pctSales', 'value']),
-    L('taxPayable', 'Taxes payable', 'cl', 1, 'in', ['pctTax', 'value', 'flat']),
+    // ---- liabilities and equity
+    L('debtCurrent', 'Short-term borrowings & current portion of loans', 'cl', 1, 'sched', null, { src: 'Loans' }),
+    L('ap', 'Trade payables', 'cl', 1, 'in', ['daysCogs', 'pctSales', 'value']),
+    L('taxPayable', 'Income tax payable', 'cl', 1, 'in', ['pctTax', 'value', 'flat']),
     L('accruedExp', 'Accrued expenses', 'cl', 1, 'in', ['daysCogsSga', 'pctSales', 'value']),
-    L('intPayable', 'Interest payable', 'cl', 1, 'in', F),
-    L('divPayable', 'Dividends payable', 'cl', 1, 'in', ['pctDiv', 'value', 'flat']),
-    L('downPay', 'Down payments (customer advances)', 'cl', 1, 'in', ['pctSales', 'value', 'flat']),
-    L('dueToSisterOp', 'Due to sister co. (operational)', 'cl', 1, 'in', ['daysCogs', 'value', 'flat']),
-    L('dueToSisterLT', 'Due to sister co. (non-operational / LT)', 'cl', 1, 'in', F),
+    L('downPay', 'Customer advances', 'cl', 1, 'in', ['pctSales', 'value', 'flat']),
     L('otherCL', 'Other current liabilities', 'cl', 1, 'in', F),
     L('tcl', 'Total current liabilities', 'cl', 1, 'calc', null, { total: 1 }),
-    L('ltLease', 'LT lease obligation', 'ncl', 1, 'sched', null, { src: 'Debt › leases' }),
-    L('ltSeniorExisting', 'LT senior debt — existing', 'ncl', 1, 'sched', null, { src: 'Debt › existing tranches' }),
-    L('ltSeniorNew', 'LT senior debt — new', 'ncl', 1, 'sched', null, { src: 'Debt › new financing' }),
-    L('ltSubNew', 'LT subordinated debt — new', 'ncl', 1, 'sched', null, { src: 'Debt › new financing' }),
-    L('totalLTD', 'Total long-term debt', 'ncl', 1, 'calc', null, { sub: 1 }),
-    L('ltTax', 'LT tax liability', 'ncl', 1, 'sched', null, { src: 'Debt › existing tranches (tax)' }),
-    L('otherNCL1', 'Other non-current liabilities', 'ncl', 1, 'in', F),
-    L('otherNCL2', 'Other non-current liabilities 2', 'ncl', 1, 'in', F),
-    L('otherNCL3', 'Other non-current liabilities 3', 'ncl', 1, 'in', F),
-    L('fundingGap', 'New money need (funding gap plug)', 'ncl', 1, 'calc'),
+    L('debtNonCurrent', 'Long-term borrowings', 'ncl', 1, 'sched', null, { src: 'Loans' }),
+    L('otherNCL', 'Other non-current liabilities (provisions, deferred tax)', 'ncl', 1, 'in', F),
+    L('fundingGap', 'Financing needed (cash shortfall, balancing item)', 'ncl', 1, 'calc'),
     L('totalLiab', 'TOTAL LIABILITIES', 'ncl', 1, 'calc', null, { total: 1 }),
-    L('deferredTaxes', 'Deferred taxes', 'grey', 1, 'in', F),
-    L('provisionTaxBal', 'Provision for tax (balance)', 'grey', 1, 'in', F),
-    L('provisionBal', 'Provisions (balance)', 'grey', 1, 'sched', null, { src: 'Prior − provision line in P&L' }),
-    L('minorityInt', 'Minority interest', 'grey', 1, 'in', F),
-    L('otherGrey', 'Other grey-area item', 'grey', 1, 'in', F),
-    L('totalGrey', 'Total grey area', 'grey', 1, 'calc', null, { sub: 1 }),
-    L('pref', 'Preferred stock', 'eq', 1, 'in', F),
-    L('common', 'Common stock', 'eq', 1, 'in', F),
-    L('apic', 'Additional paid-in capital', 'eq', 1, 'in', F),
+    L('common', 'Share capital', 'eq', 1, 'in', F),
+    L('apic', 'Share premium', 'eq', 1, 'in', F),
     L('reOpening', 'Retained earnings — opening', 'eq', 1, 'calc', null, { firstInput: 1 }),
     L('reClosing', 'Retained earnings — closing', 'eq', 1, 'calc', null, { sub: 1 }),
-    L('treasury', 'Treasury stock (enter as negative)', 'eq', 1, 'in', F, { signed: 1 }),
-    L('legal', 'Legal reserve', 'eq', 1, 'in', F),
-    L('general', 'General reserves', 'eq', 1, 'in', F),
-    L('otherReserves', 'Other equity reserves', 'eq', 1, 'in', F),
+    L('otherReserves', 'Reserves (legal, general, other)', 'eq', 1, 'in', F, { signed: 1 }),
     L('totalEquity', 'TOTAL EQUITY', 'eq', 1, 'calc', null, { total: 1 }),
-    L('totalLE', 'TOTAL LIABILITIES, GREY AREA & EQUITY', 'eq', 1, 'calc', null, { grand: 1 }),
-    L('check', 'Balance check (assets − L&E)', 'eq', 1, 'calc', null, { check: 1 })
+    L('totalLE', 'TOTAL LIABILITIES & EQUITY', 'eq', 1, 'calc', null, { grand: 1 }),
+    L('check', 'Balance check (assets − liabilities & equity)', 'eq', 1, 'calc', null, { check: 1 })
   ];
   // Every forecast line can also simply grow from last year: value = prior × (1 + rate).
   LINES.forEach(l => { if (l.kind === 'in' && l.methods && l.methods.indexOf('growth') < 0) l.methods = l.methods.concat('growth'); });
   const BY = {}; LINES.forEach(l => { BY[l.key] = l; });
+  const SECTIONS = { is: 'Income statement', memo: 'Share data', ca: 'Current assets', fa: 'Property, plant & equipment', nca: 'Other assets', cl: 'Current liabilities', ncl: 'Non-current liabilities', eq: 'Equity' };
 
   // ---------------------------------------------------------------- user-added line items
   // state.customLines = [{ id, name, place }]; each becomes an input line `c_<id>` placed after `after`
@@ -166,11 +116,11 @@
   const CUSTOM_PLACES = {
     // new lines default to "hold last year" so they never vanish from the forecast before a driver is set
     opex:  { st: 'is',  after: 'otherAmort',    sign: -1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Operating cost (above EBIT)' },
-    other: { st: 'is',  after: 'sundry2',       sign: 1, signed: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Other income / (expense) (below EBIT)' },
-    ca:    { st: 'ca',  after: 'accruedRev',    sign: 1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Current asset' },
-    nca:   { st: 'nca', after: 'prepaids',      sign: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Non-current asset' },
+    other: { st: 'is',  after: 'otherIncome',   sign: 1, signed: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Other income / (expense) (below EBIT)' },
+    ca:    { st: 'ca',  after: 'otherCA',       sign: 1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Current asset' },
+    nca:   { st: 'nca', after: 'otherTangible', sign: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Non-current asset' },
     cl:    { st: 'cl',  after: 'otherCL',       sign: 1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Current liability' },
-    ncl:   { st: 'ncl', after: 'otherNCL3',     sign: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Non-current liability' },
+    ncl:   { st: 'ncl', after: 'otherNCL',      sign: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Non-current liability' },
     eq:    { st: 'eq',  after: 'otherReserves', sign: 1, signed: 1, methods: ['flat', 'value', 'growth'], title: 'Equity item' }
   };
   function customLines(state) {
@@ -188,7 +138,6 @@
     return out;
   }
   function byFor(state) { const m = Object.assign({}, BY); customLines(state).forEach(c => { m[c.key] = c; }); return m; }
-  const SECTIONS = { is: 'Income statement', memo: 'Market data', ca: 'Current assets', fa: 'Property, plant & equipment', nca: 'Other assets', cl: 'Current liabilities', ncl: 'Long-term liabilities', grey: 'Grey area', eq: 'Equity' };
 
   // ---------------------------------------------------------------- helpers
   const num = v => { const n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : 0; };
@@ -206,6 +155,7 @@
   function arr(a, n) { const out = zeros(n); if (Array.isArray(a)) for (let i = 0; i < n; i++) out[i] = num(a[i]); return out; }
 
   // ---------------------------------------------------------------- schedules
+  /** Capex: additions and disposals per asset class; gain = proceeds − (gross book value − accumulated depreciation). */
   function fixedAssets(state, P) {
     const fa = state.fixedAssets || {};
     const g = (o, f) => arr(o && o[f], P);
@@ -232,15 +182,15 @@
   const rateAt = (t, k) => (num(t.rate) + num(t.rateStep) * k) / 100;
 
   /**
-   * Existing amortising tranches (LTD Runoff): LT_k = LT_{k-1} − CP_k; interest = (CP_k + LT_k + CP_{k-1}/2) × rate_k.
-   * With `pik` (payment in kind) the year's interest is not paid in cash but added to the long-term principal.
+   * Existing loans: LT_k = LT_{k-1} − CP_k; interest = (CP_k + LT_k + CP_{k-1}/2) × rate_k
+   * (an estimate of the average balance). With `pik` the interest is added to the principal instead of paid.
    */
   function existingDebt(state, P) {
-    const out = { cpSenior: zeros(P), ltSenior: zeros(P), cpTax: zeros(P), ltTax: zeros(P), interest: zeros(P), pik: zeros(P), tranches: [] };
+    const out = { cp: zeros(P), lt: zeros(P), interest: zeros(P), pik: zeros(P), tranches: [] };
     (state.debt.existing || []).forEach(t => {
       const cpIn = arr(t.cp, P);
       let ltPrev = num(t.lt0), cpPrev = num(t.cp0);
-      const rows = { name: t.name, kind: t.kind, cp: zeros(P), lt: zeros(P), interest: zeros(P), repaid: zeros(P), rate: zeros(P), pik: zeros(P) };
+      const rows = { name: t.name, cp: zeros(P), lt: zeros(P), interest: zeros(P), repaid: zeros(P), rate: zeros(P), pik: zeros(P) };
       for (let k = 0; k < P; k++) {
         const r = rateAt(t, k);
         const cp = Math.min(Math.max(0, cpIn[k]), Math.max(0, ltPrev));
@@ -249,20 +199,14 @@
         if (t.pik) { lt += interest; rows.pik[k] = interest; }
         rows.cp[k] = cp; rows.lt[k] = lt; rows.repaid[k] = cpPrev; rows.rate[k] = r; rows.interest[k] = interest;
         ltPrev = lt; cpPrev = cp;
-      }
-      const tax = t.kind === 'tax';
-      for (let k = 0; k < P; k++) {
-        out[tax ? 'cpTax' : 'cpSenior'][k] += rows.cp[k];
-        out[tax ? 'ltTax' : 'ltSenior'][k] += rows.lt[k];
-        out.interest[k] += rows.interest[k];
-        out.pik[k] += rows.pik[k];
+        out.cp[k] += cp; out.lt[k] += lt; out.interest[k] += interest; out.pik[k] += rows.pik[k];
       }
       out.tranches.push(rows);
     });
     return out;
   }
 
-  /** Capital leases: interest = opening PV × imputed rate; principal = payment − interest − executory costs. */
+  /** Leases: interest = opening liability × rate; principal = payment − interest − service costs. */
   function leases(state, P) {
     const out = { cp: zeros(P), lt: zeros(P), interest: zeros(P), list: [] };
     (state.debt.leases || []).forEach(t => {
@@ -286,10 +230,10 @@
     return out;
   }
 
-  /** New financing: revolver balance × rate, plus drawn tranches amortised like existing debt. */
+  /** New financing: revolver balance × rate, plus new loans with drawdowns, amortised like existing loans. */
   function newFinance(state, P) {
     const nf = state.debt;
-    const out = { revolver: arr(nf.revolver && nf.revolver.balance, P), revolverRate: zeros(P), cpSenior: zeros(P), ltSenior: zeros(P), cpSub: zeros(P), ltSub: zeros(P), interest: zeros(P), pik: zeros(P), tranches: [] };
+    const out = { revolver: arr(nf.revolver && nf.revolver.balance, P), revolverRate: zeros(P), cp: zeros(P), lt: zeros(P), interest: zeros(P), pik: zeros(P), tranches: [] };
     for (let k = 0; k < P; k++) {
       out.revolverRate[k] = rateAt(nf.revolver || {}, k);
       out.interest[k] += out.revolver[k] * out.revolverRate[k];
@@ -297,7 +241,7 @@
     (nf.newDebt || []).forEach(t => {
       const draw = arr(t.draw, P), cpIn = arr(t.cp, P);
       let ltPrev = 0, cpPrev = 0;
-      const rows = { name: t.name, sub: !!t.sub, cp: zeros(P), lt: zeros(P), interest: zeros(P), rate: zeros(P), pik: zeros(P) };
+      const rows = { name: t.name, cp: zeros(P), lt: zeros(P), interest: zeros(P), rate: zeros(P), pik: zeros(P) };
       for (let k = 0; k < P; k++) {
         const r = rateAt(t, k);
         const avail = ltPrev + Math.max(0, draw[k]);
@@ -307,15 +251,14 @@
         if (t.pik) { lt += interest; rows.pik[k] = interest; out.pik[k] += interest; }
         rows.cp[k] = cp; rows.lt[k] = lt; rows.rate[k] = r; rows.interest[k] = interest;
         ltPrev = lt; cpPrev = cp;
-        out[t.sub ? 'cpSub' : 'cpSenior'][k] += cp;
-        out[t.sub ? 'ltSub' : 'ltSenior'][k] += lt;
-        out.interest[k] += interest;
+        out.cp[k] += cp; out.lt[k] += lt; out.interest[k] += interest;
       }
       out.tranches.push(rows);
     });
     return out;
   }
 
+  /** Products: revenue = volume × price; cost of sales = % of product revenue. */
   function segments(state, P, H) {
     const segs = (state.segments || []).filter(s => s && s.enabled !== false);
     const out = { sales: zeros(P), cogs: zeros(P), any: false, list: [] };
@@ -344,46 +287,40 @@
     const LL = linesFor(state), BX = byFor(state), CL = customLines(state);
     const cKeys = place => CL.filter(c => c.custom === place).map(c => c.key);
     const CK = { opex: cKeys('opex'), other: cKeys('other'), ca: cKeys('ca'), nca: cKeys('nca'), cl: cKeys('cl'), ncl: cKeys('ncl'), eq: cKeys('eq') };
-    const Vv = {}; LL.forEach(l => { Vv[l.key] = zeros(N); });
+    const S = {}; LL.forEach(l => { S[l.key] = zeros(N); });
     const hist = state.hist || {};
-    // historical inputs
+    // actual-year inputs (natural sign → internal sign)
     LL.forEach(l => {
       if (l.kind === 'calc') return;
       const h = arr(hist[l.key], H);
-      for (let i = 0; i < H; i++) Vv[l.key][i] = l.signed || l.raw ? h[i] : l.sign * Math.abs(h[i]);
+      for (let i = 0; i < H; i++) S[l.key][i] = l.signed || l.raw ? h[i] : l.sign * Math.abs(h[i]);
     });
-    Vv.reOpening[0] = num(hist.reOpening0);
+    S.reOpening[0] = num(hist.reOpening0);
 
     const fa = fixedAssets(state, P), ed = existingDebt(state, P), ls = leases(state, P), nf = newFinance(state, P), sg = segments(state, P, H);
     const A = state.assume || {};
     const a = (key, k) => { const x = A[key] || {}; return { m: x.method || BX[key].def, v: num(x.values && x.values[k]) }; };
-    const S = Vv;
 
-    function plugAndTotals(i, proj) {
-      S.grossProfit[i] = S.sales[i] + S.cogs[i] + S.depCogs[i];
-      S.ebit[i] = S.grossProfit[i] + sumKeys(S, ['depOpex', 'sga', 'provisions', 'rnd', 'goodwillImp', 'otherAmort'].concat(CK.opex), i);
-      S.npbt[i] = S.ebit[i] + sumKeys(S, ['intExisting', 'intNew', 'provisionCharge', 'intIncome', 'divIncome', 'provisionTax', 'fx', 'sundry1', 'sundry2'].concat(CK.other), i);
+    function plTotals(i) {
+      S.grossProfit[i] = S.sales[i] + S.cogs[i];
+      S.ebit[i] = S.grossProfit[i] + sumKeys(S, ['sga', 'rnd', 'provisions', 'depOpex', 'otherAmort'].concat(CK.opex), i);
+      S.npbt[i] = S.ebit[i] + sumKeys(S, ['intIncome', 'interest', 'otherIncome', 'gainSale'].concat(CK.other), i);
     }
     function afterTax(i) {
-      S.totalTax[i] = S.currentTax[i] + S.deferredTax[i];
-      S.npat[i] = S.npbt[i] + S.totalTax[i];
-      S.npaui[i] = S.npat[i] + sumKeys(S, ['minority', 'gainSale', 'unusual1', 'unusual2'], i);
+      S.npaui[i] = S.npbt[i] + S.currentTax[i];
+      S.chgRE[i] = S.npaui[i] + S.commonDiv[i] + S.otherAdj[i];
     }
     function bsTotals(i, proj) {
-      S.netAR[i] = S.ar[i] + S.allowance[i];
-      S.totalInv[i] = sumKeys(S, ['rm', 'wip', 'fg', 'otherInv'], i);
       S.grossPlant[i] = sumKeys(S, ['land', 'building', 'machinery', 'cip'], i);
       S.netPPE[i] = S.grossPlant[i] + S.accumDep[i];
-      S.netIntang[i] = S.goodwill[i] + S.otherIntang[i] + S.accumAmort[i];
-      const caExPlug = S.cash[i] + S.mktSec[i] + S.netAR[i] + S.totalInv[i] + sumKeys(S, ['advPay', 'dueFromSisterOp', 'otherCA', 'accruedRev'].concat(CK.ca), i);
-      const assetsExPlug = caExPlug + S.netPPE[i] + sumKeys(S, ['investments', 'dueFromSisterLT', 'otherTangible', 'dta', 'prepaids'].concat(CK.nca), i) + S.netIntang[i];
-      S.tcl[i] = sumKeys(S, ['stdExisting', 'stdNew', 'cpSeniorExisting', 'cpSeniorNew', 'cpLease', 'cpTax', 'cpSubNew', 'ap', 'taxPayable', 'accruedExp', 'intPayable', 'divPayable', 'downPay', 'dueToSisterOp', 'dueToSisterLT', 'otherCL'].concat(CK.cl), i);
-      S.totalLTD[i] = sumKeys(S, ['ltLease', 'ltSeniorExisting', 'ltSeniorNew', 'ltSubNew'], i);
-      const liabExPlug = S.tcl[i] + S.totalLTD[i] + sumKeys(S, ['ltTax', 'otherNCL1', 'otherNCL2', 'otherNCL3'].concat(CK.ncl), i);
-      S.totalGrey[i] = sumKeys(S, ['deferredTaxes', 'provisionTaxBal', 'provisionBal', 'minorityInt', 'otherGrey'], i);
-      S.reClosing[i] = S.reOpening[i] + S.npaui[i] + S.prefDiv[i] + S.commonDiv[i] + S.otherAdj[i];
-      S.totalEquity[i] = sumKeys(S, ['pref', 'common', 'apic', 'reClosing', 'treasury', 'legal', 'general', 'otherReserves'].concat(CK.eq), i);
-      const leExPlug = liabExPlug + S.totalGrey[i] + S.totalEquity[i];
+      S.netIntang[i] = S.otherIntang[i] + S.accumAmort[i];
+      const caExPlug = sumKeys(S, ['cash', 'mktSec', 'ar', 'inventory', 'advPay', 'otherCA'].concat(CK.ca), i);
+      const assetsExPlug = caExPlug + S.netPPE[i] + sumKeys(S, ['investments', 'otherTangible'].concat(CK.nca), i) + S.netIntang[i];
+      S.tcl[i] = sumKeys(S, ['debtCurrent', 'ap', 'taxPayable', 'accruedExp', 'downPay', 'otherCL'].concat(CK.cl), i);
+      const liabExPlug = S.tcl[i] + sumKeys(S, ['debtNonCurrent', 'otherNCL'].concat(CK.ncl), i);
+      S.reClosing[i] = S.reOpening[i] + S.chgRE[i];
+      S.totalEquity[i] = sumKeys(S, ['common', 'apic', 'reClosing', 'otherReserves'].concat(CK.eq), i);
+      const leExPlug = liabExPlug + S.totalEquity[i];
       if (proj) {
         S.fundingGap[i] = Math.max(0, assetsExPlug - leExPlug);
         S.excessSec[i] = Math.max(0, leExPlug - assetsExPlug);
@@ -391,95 +328,74 @@
       S.tca[i] = caExPlug + S.excessSec[i];
       S.totalAssets[i] = assetsExPlug + S.excessSec[i];
       S.totalLiab[i] = liabExPlug + S.fundingGap[i];
-      S.totalLE[i] = S.totalLiab[i] + S.totalGrey[i] + S.totalEquity[i];
+      S.totalLE[i] = S.totalLiab[i] + S.totalEquity[i];
       S.check[i] = S.totalAssets[i] - S.totalLE[i];
     }
 
-    // historical totals
+    // actual years
     for (let i = 0; i < H; i++) {
       if (i > 0) S.reOpening[i] = S.reClosing[i - 1];
-      plugAndTotals(i, false); afterTax(i);
-      S.chgRE[i] = S.npaui[i] + S.prefDiv[i] + S.commonDiv[i] + S.otherAdj[i];
-      bsTotals(i, false);
+      plTotals(i); afterTax(i); bsTotals(i, false);
     }
 
-    // projections
+    // forecast years
     for (let k = 0; k < P; k++) {
       const i = H + k, p = i - 1;
-      const proj = (key, base) => projectLine(key, i, k, base);
-      function projectLine(key, i2, k2, base) {
-        const { m, v } = a(key, k2), sign = BX[key].sign, prev = S[key][i2 - 1];
+      const proj = (key, base) => projectLine(key, k, base);
+      function projectLine(key, k2, base) {
+        const { m, v } = a(key, k2), L0 = BX[key], prev = S[key][i - 1];
         switch (m) {
           case 'flat': return prev;
           case 'growth': return prev * (1 + v / 100);
-          case 'value': return BX[key].signed || BX[key].raw ? v : sign * Math.abs(v);
-          default: return sign * Math.abs(base(m)) * v / (m.indexOf('days') === 0 ? 365 : 100);
+          case 'value': return L0.signed || L0.raw ? v : L0.sign * Math.abs(v);
+          default: return L0.sign * Math.abs(base(m)) * v / (m.indexOf('days') === 0 ? 365 : 100);
         }
       }
-      // sales & direct costs
+      const salesB = () => S.sales[i], cogsAbs = () => Math.abs(S.cogs[i]);
+      // revenue and direct costs (products override when enabled)
       S.sales[i] = sg.any && sg.sales[k] > 0 ? sg.sales[k] : proj('sales');
-      const salesB = () => S.sales[i];
-      S.cogs[i] = sg.any && sg.cogs[k] > 0 ? -sg.cogs[k] : proj('cogs', () => S.sales[i]);
-      // fixed assets
+      S.cogs[i] = sg.any && sg.cogs[k] > 0 ? -sg.cogs[k] : proj('cogs', salesB);
+      // PP&E roll-forward and depreciation
       S.land[i] = S.land[p] + fa.addLand[k] - fa.landGbv[k];
       S.building[i] = S.building[p] + fa.addBuilding[k] - fa.bldGbv[k];
       S.machinery[i] = S.machinery[p] + fa.addMachinery[k] - fa.macGbv[k];
       S.cip[i] = S.cip[p] + fa.addCip[k] - fa.othGbv[k];
-      const depBase = () => S.grossPlant[p] + fa.netBookAdditions[k];
-      S.depCogs[i] = proj('depCogs', depBase);
-      S.depOpex[i] = proj('depOpex', depBase);
-      S.sga[i] = proj('sga', salesB); S.provisions[i] = proj('provisions', salesB); S.rnd[i] = proj('rnd', salesB);
-      S.goodwill[i] = proj('goodwill'); S.otherIntang[i] = proj('otherIntang');
-      S.goodwillImp[i] = proj('goodwillImp', () => S.goodwill[i]);
+      S.depOpex[i] = proj('depOpex', () => S.grossPlant[p] + fa.netBookAdditions[k]);
+      S.sga[i] = proj('sga', salesB); S.rnd[i] = proj('rnd', salesB); S.provisions[i] = proj('provisions', salesB);
+      S.otherIntang[i] = proj('otherIntang');
       S.otherAmort[i] = proj('otherAmort', () => S.otherIntang[i]);
-      // financing schedules
-      S.intExisting[i] = -(ed.interest[k] + ls.interest[k]);
-      S.intNew[i] = -nf.interest[k];
-      S.stdExisting[i] = 0; S.stdNew[i] = nf.revolver[k];
-      S.cpSeniorExisting[i] = ed.cpSenior[k]; S.ltSeniorExisting[i] = ed.ltSenior[k];
-      S.cpTax[i] = ed.cpTax[k]; S.ltTax[i] = ed.ltTax[k];
-      S.cpLease[i] = ls.cp[k]; S.ltLease[i] = ls.lt[k];
-      S.cpSeniorNew[i] = nf.cpSenior[k]; S.ltSeniorNew[i] = nf.ltSenior[k];
-      S.cpSubNew[i] = nf.cpSub[k]; S.ltSubNew[i] = nf.ltSub[k];
-      // other P&L
+      // financing
+      S.interest[i] = -(ed.interest[k] + ls.interest[k] + nf.interest[k]);
+      S.debtCurrent[i] = nf.revolver[k] + ed.cp[k] + ls.cp[k] + nf.cp[k];
+      S.debtNonCurrent[i] = ed.lt[k] + ls.lt[k] + nf.lt[k];
       S.mktSec[i] = proj('mktSec');
-      ['provisionCharge', 'divIncome', 'provisionTax', 'fx', 'sundry1', 'sundry2', 'minority', 'unusual1', 'unusual2', 'otherAdj'].forEach(key => { S[key][i] = proj(key); });
       S.intIncome[i] = proj('intIncome', () => S.mktSec[i]);
+      S.otherIncome[i] = proj('otherIncome');
       S.gainSale[i] = fa.gain[k];
-      CK.opex.concat(CK.other).forEach(key => { S[key][i] = proj(key, salesB); }); // user-added P&L lines
-      plugAndTotals(i, true);
-      const taxable = S.npbt[i] - S.provisions[i];          // provisions are not deductible (template convention)
-      const ct = a('currentTax', k), dt = a('deferredTax', k);
-      S.currentTax[i] = ct.m === 'taxRate' ? (S.npbt[i] > 0 ? -ct.v / 100 * taxable : 0) : ct.m === 'growth' ? proj('currentTax') : -Math.abs(ct.v);
-      S.deferredTax[i] = dt.m === 'taxRate' ? (S.npbt[i] > 0 ? -dt.v / 100 * (S.npbt[i] - S.goodwillImp[i]) : 0) : dt.m === 'growth' ? proj('deferredTax') : -Math.abs(dt.v);
-      afterTax(i);
-      S.pref[i] = proj('pref');
-      S.prefDiv[i] = proj('prefDiv', () => S.pref[i]);
+      CK.opex.concat(CK.other).forEach(key => { S[key][i] = proj(key, salesB); });
+      plTotals(i);
+      const ct = a('currentTax', k);
+      S.currentTax[i] = ct.m === 'taxRate' ? (S.npbt[i] > 0 ? -ct.v / 100 * S.npbt[i] : 0) : ct.m === 'growth' ? proj('currentTax') : -Math.abs(ct.v);
+      S.npaui[i] = S.npbt[i] + S.currentTax[i];
       const cd = a('commonDiv', k);
       S.commonDiv[i] = cd.m === 'payout' ? (S.npaui[i] > 0 ? -cd.v / 100 * S.npaui[i] : 0) : cd.m === 'growth' ? proj('commonDiv') : -Math.abs(cd.v);
-      S.chgRE[i] = S.npaui[i] + S.prefDiv[i] + S.commonDiv[i] + S.otherAdj[i];
+      S.otherAdj[i] = proj('otherAdj');
+      afterTax(i);
       S.stockPrice[i] = proj('stockPrice'); S.shares[i] = proj('shares');
-      // working capital & other balances
-      const cogsAbs = () => Math.abs(S.cogs[i]);
+      // working capital and other balances
       S.cash[i] = proj('cash', salesB);
       S.ar[i] = proj('ar', salesB);
-      S.allowance[i] = proj('allowance', () => S.ar[i]);
-      ['rm', 'wip', 'fg', 'otherInv'].forEach(key => { S[key][i] = proj(key, m => m === 'pctSales' ? S.sales[i] : cogsAbs()); });
+      S.inventory[i] = proj('inventory', m => (m === 'pctSales' ? S.sales[i] : cogsAbs()));
       S.advPay[i] = proj('advPay', cogsAbs);
-      S.dueFromSisterOp[i] = proj('dueFromSisterOp', salesB);
-      S.otherCA[i] = proj('otherCA', salesB); S.accruedRev[i] = proj('accruedRev', salesB);
-      S.accumDep[i] = S.accumDep[p] + fa.accDepDisposed[k] + S.depCogs[i] + S.depOpex[i];
-      ['investments', 'dueFromSisterLT', 'otherTangible', 'dta', 'prepaids'].forEach(key => { S[key][i] = proj(key); });
-      S.accumAmort[i] = S.accumAmort[p] + S.goodwillImp[i] + S.otherAmort[i];
-      S.ap[i] = proj('ap', m => m === 'pctSales' ? S.sales[i] : cogsAbs());
-      S.taxPayable[i] = proj('taxPayable', () => S.totalTax[i]);
-      S.accruedExp[i] = proj('accruedExp', m => m === 'pctSales' ? S.sales[i] : cogsAbs() + Math.abs(S.sga[i]));
-      S.intPayable[i] = proj('intPayable');
-      S.divPayable[i] = proj('divPayable', () => S.commonDiv[i]);
+      S.otherCA[i] = proj('otherCA', salesB);
+      S.accumDep[i] = S.accumDep[p] + fa.accDepDisposed[k] + S.depOpex[i];
+      S.investments[i] = proj('investments'); S.otherTangible[i] = proj('otherTangible');
+      S.accumAmort[i] = S.accumAmort[p] + S.otherAmort[i];
+      S.ap[i] = proj('ap', m => (m === 'pctSales' ? S.sales[i] : cogsAbs()));
+      S.taxPayable[i] = proj('taxPayable', () => S.currentTax[i]);
+      S.accruedExp[i] = proj('accruedExp', m => (m === 'pctSales' ? S.sales[i] : cogsAbs() + Math.abs(S.sga[i])));
       S.downPay[i] = proj('downPay', salesB);
-      S.dueToSisterOp[i] = proj('dueToSisterOp', cogsAbs);
-      ['dueToSisterLT', 'otherCL', 'otherNCL1', 'otherNCL2', 'otherNCL3', 'deferredTaxes', 'provisionTaxBal', 'minorityInt', 'otherGrey', 'common', 'apic', 'treasury', 'legal', 'general', 'otherReserves'].forEach(key => { S[key][i] = proj(key); });
-      S.provisionBal[i] = S.provisionBal[p] - S.provisionCharge[i];
+      ['otherCL', 'otherNCL', 'common', 'apic', 'otherReserves'].forEach(key => { S[key][i] = proj(key); });
       S.reOpening[i] = S.reClosing[p];
       CK.ca.concat(CK.nca, CK.cl, CK.ncl, CK.eq).forEach(key => { S[key][i] = proj(key, salesB); }); // user-added balances
       bsTotals(i, true);
@@ -494,35 +410,44 @@
     return res;
   }
 
-  // ---------------------------------------------------------------- cash flow (template "Cash Flow" block)
+  // ---------------------------------------------------------------- cash flow statement (indirect method)
+  // kind: 'sub' subtotal, 'total' section total, 'grand' net change, 'memo' memo line, 'check' reconciliation
   const CF_ROWS = [
-    ['npaui', 'NPAUI'], ['lessIntIncome', '− Interest income'], ['lessDivIncome', '− Dividend income'], ['lessProvTax', '− Provision for tax'],
-    ['lessFx', '− FX gain / (loss)'], ['lessSundry1', '− Sundry income / (expense)'], ['lessSundry2', '− Sundry income / (expense) 2'],
-    ['addInterest', '+ Interest expense'], ['addProvision', '+ Provision (charge)'], ['addMinority', '+ Minority interest expense'],
-    ['lessGainSale', '− Gain on sale of plant'], ['lessUnusual1', '− Other unusual item'], ['lessUnusual2', '− Other unusual item 2'],
-    ['addCurrentTax', '+ Current income tax'], ['taxesPaid', '− Taxes paid'], ['addDeferredTax', '+ Deferred taxes'],
-    ['nopat', 'NOPAT', 'total'], ['addAmort', '+ Impairment & other amortization'], ['addDep', '+ Depreciation'], ['copat', 'COPAT (cash operating profit after tax)', 'total'],
-    ['chgAR', '+ Change in receivables'], ['chgInv', '+ Change in inventory'], ['chgAdv', '+ Change in advance payments'], ['chgDueFromOp', '+ Change due from sister co. (op.)'],
-    ['chgAP', '+ Change in payables'], ['chgAccrued', '+ Change in accrued expenses'], ['chgDueToOp', '+ Change due to sister co. (op.)'], ['chgDownPay', '+ Change in down payments'],
-    ['netChgWI', 'Net change in working investment', 'sub'],
-    ['chgPrepaid', '+ Change in prepaid expenses'], ['chgOtherCA', '+ Change in other current assets'], ['chgAccruedRev', '+ Change in accrued revenue'],
-    ['chgDueToLT', '+ Change due to sister co. (LT)'], ['chgOtherCL', '+ Change in other current liabilities'],
-    ['chgCustomCur', '+ Change in your added current items'],
-    ['cashAfterOps', 'Cash after current operations', 'total'],
-    ['interestPaid', '− Interest expense'], ['chgIntPayable', '+ Change in interest payable'], ['cpExisting', '− CP LTD — existing'], ['cpNew', '− CP LTD — new'],
-    ['cpLeasePaid', '− CP lease'], ['prefDivPaid', '− Preferred dividends'], ['pikAdded', '+ Interest added to principal (PIK, non-cash)'], ['totFinPayments', 'Total financing payments', 'sub'],
-    ['cashBeforeLT', 'Cash before long-term uses', 'total'],
-    ['netPlantExp', '− Net plant expenditures'], ['chgIntang', '+ Change in intangibles'], ['chgInvestments', '+ Change in investments'], ['chgMktSec', '+ Change in marketable securities'],
-    ['fxCash', '+ FX gain / (loss)'], ['sundry1Cash', '+ Sundry income / (expense)'], ['sundry2Cash', '+ Sundry income / (expense) 2'],
-    ['chgDueFromLT', '+ Change due from sister co. (LT)'], ['chgOtherTangible', '+ Change in other tangible assets'],
-    ['chgOtherNCL1', '+ Change in other non-current liabilities'], ['chgOtherNCL2', '+ Change in other NCL 2'], ['chgOtherNCL3', '+ Change in other NCL 3'],
-    ['unusual1Cash', '+ Other unusual item'], ['unusual2Cash', '+ Other unusual item 2'],
-    ['chgCustomLT', '+ Change in your added long-term items'],
-    ['cashBeforeFin', 'Cash before financing', 'total'],
-    ['chgSTD', '+ Change in short-term debt'], ['chgLTD', '+ Change in long-term debt'], ['chgGap', '+ Change in new money need'], ['chgLease', '+ Change in lease obligations'],
-    ['chgMinority', '+ Change in minority interest'], ['provisionCash', '+ Provisions'], ['chgOtherGrey', '+ Change in other grey-area item'],
-    ['chgNetWorth', '+ Change in net worth'], ['commonDivPaid', '− Common dividends paid'],
-    ['netCashFlow', 'NET CASH FLOW', 'grand'], ['chgCash', 'Change in balance-sheet cash'], ['reconcile', 'Reconciliation (should be 0)', 'check']
+    ['npaui', 'Net profit', '', 'op'],
+    ['addDA', '+ Depreciation & amortisation', '', 'op'],
+    ['lessGain', '− Gain on asset sales', '', 'op'],
+    ['addPik', '+ Interest added to loans (non-cash)', '', 'op'],
+    ['chgAR', '(Increase) / decrease in trade receivables', '', 'op'],
+    ['chgInv', '(Increase) / decrease in inventory', '', 'op'],
+    ['chgAdv', '(Increase) / decrease in advances to suppliers', '', 'op'],
+    ['chgOtherCA', '(Increase) / decrease in other current assets', '', 'op'],
+    ['chgAP', 'Increase / (decrease) in trade payables', '', 'op'],
+    ['chgAccrued', 'Increase / (decrease) in accrued expenses', '', 'op'],
+    ['chgDownPay', 'Increase / (decrease) in customer advances', '', 'op'],
+    ['chgTaxPay', 'Increase / (decrease) in income tax payable', '', 'op'],
+    ['chgOtherCL', 'Increase / (decrease) in other current liabilities', '', 'op'],
+    ['chgCustomCur', 'Change in your added current items', '', 'op'],
+    ['chgWC', 'Change in working capital', 'sub', 'op'],
+    ['cfo', 'Cash from operating activities', 'total', 'op'],
+    ['capex', 'Purchase of property, plant & equipment (net of disposals)', '', 'inv'],
+    ['chgIntang', 'Purchase of intangible assets', '', 'inv'],
+    ['chgInvestments', '(Increase) / decrease in long-term investments', '', 'inv'],
+    ['chgMktSec', '(Increase) / decrease in short-term investments', '', 'inv'],
+    ['chgOtherNCA', '(Increase) / decrease in other non-current assets', '', 'inv'],
+    ['chgCustomNCA', 'Change in your added non-current assets', '', 'inv'],
+    ['cfi', 'Cash from investing activities', 'total', 'inv'],
+    ['chgDebt', 'Borrowings raised / (repaid), net', '', 'fin'],
+    ['chgGap', 'Financing needed (cash shortfall)', '', 'fin'],
+    ['equityIssued', 'Share capital issued', '', 'fin'],
+    ['dividends', 'Dividends paid', '', 'fin'],
+    ['chgOtherNCL', 'Change in other non-current liabilities', '', 'fin'],
+    ['chgCustomNCL', 'Change in your added non-current liabilities', '', 'fin'],
+    ['otherEquity', 'Other equity movements', '', 'fin'],
+    ['cff', 'Cash from financing activities', 'total', 'fin'],
+    ['netCashFlow', 'Net change in cash', 'grand', ''],
+    ['chgCash', 'Change in balance-sheet cash', '', ''],
+    ['reconcile', 'Reconciliation (should be 0)', 'check', ''],
+    ['fcf', 'Free cash flow (operating cash less investment in PP&E and intangibles)', 'memo', '']
   ];
 
   function cashFlow(S, N, pik, CK) {
@@ -530,175 +455,94 @@
     CK = CK || { ca: [], nca: [], cl: [], ncl: [], eq: [] };
     const c = {}; CF_ROWS.forEach(r => { c[r[0]] = new Array(N).fill(NaN); });
     for (let i = 1; i < N; i++) {
-      const p = i - 1, d = k => S[k][i] - S[k][p];
+      const p = i - 1, d = k => S[k][i] - S[k][p], sumD = keys => keys.reduce((s, k) => s + d(k), 0);
       c.npaui[i] = S.npaui[i];
-      c.lessIntIncome[i] = -S.intIncome[i]; c.lessDivIncome[i] = -S.divIncome[i]; c.lessProvTax[i] = -S.provisionTax[i];
-      c.lessFx[i] = -S.fx[i]; c.lessSundry1[i] = -S.sundry1[i]; c.lessSundry2[i] = -S.sundry2[i];
-      c.addInterest[i] = -(S.intExisting[i] + S.intNew[i]); c.addProvision[i] = -S.provisionCharge[i]; c.addMinority[i] = -S.minority[i];
-      c.lessGainSale[i] = -S.gainSale[i]; c.lessUnusual1[i] = -S.unusual1[i]; c.lessUnusual2[i] = -S.unusual2[i];
-      c.addCurrentTax[i] = -S.currentTax[i]; c.addDeferredTax[i] = -S.deferredTax[i];
-      c.taxesPaid[i] = -c.addCurrentTax[i] - c.addDeferredTax[i] + d('taxPayable') + d('deferredTaxes') - d('dta') + (d('provisionTaxBal') + S.provisionTax[i])
-        - S.cpTax[p] + (S.cpTax[i] + S.ltTax[i] - S.ltTax[p]);
-      c.nopat[i] = ['npaui', 'lessIntIncome', 'lessDivIncome', 'lessProvTax', 'lessFx', 'lessSundry1', 'lessSundry2', 'addInterest', 'addProvision', 'addMinority', 'lessGainSale', 'lessUnusual1', 'lessUnusual2', 'addCurrentTax', 'taxesPaid', 'addDeferredTax'].reduce((s, k) => s + c[k][i], 0);
-      c.addAmort[i] = -S.goodwillImp[i] - S.otherAmort[i];
-      c.addDep[i] = -S.depCogs[i] - S.depOpex[i];
-      c.copat[i] = c.nopat[i] + c.addAmort[i] + c.addDep[i];
-      c.chgAR[i] = -d('netAR'); c.chgInv[i] = -d('totalInv'); c.chgAdv[i] = -d('advPay'); c.chgDueFromOp[i] = -d('dueFromSisterOp');
-      c.chgAP[i] = d('ap'); c.chgAccrued[i] = d('accruedExp'); c.chgDueToOp[i] = d('dueToSisterOp'); c.chgDownPay[i] = d('downPay');
-      c.netChgWI[i] = ['chgAR', 'chgInv', 'chgAdv', 'chgDueFromOp', 'chgAP', 'chgAccrued', 'chgDueToOp', 'chgDownPay'].reduce((s, k) => s + c[k][i], 0);
-      c.chgPrepaid[i] = -d('prepaids'); c.chgOtherCA[i] = -d('otherCA'); c.chgAccruedRev[i] = -d('accruedRev');
-      c.chgDueToLT[i] = d('dueToSisterLT'); c.chgOtherCL[i] = d('otherCL');
-      const sumD = keys => keys.reduce((s, k) => s + d(k), 0);
+      c.addDA[i] = -(S.depOpex[i] + S.otherAmort[i]);
+      c.lessGain[i] = -S.gainSale[i];
+      c.addPik[i] = pik[i];
+      c.chgAR[i] = -d('ar'); c.chgInv[i] = -d('inventory'); c.chgAdv[i] = -d('advPay'); c.chgOtherCA[i] = -d('otherCA');
+      c.chgAP[i] = d('ap'); c.chgAccrued[i] = d('accruedExp'); c.chgDownPay[i] = d('downPay'); c.chgTaxPay[i] = d('taxPayable'); c.chgOtherCL[i] = d('otherCL');
       c.chgCustomCur[i] = -sumD(CK.ca) + sumD(CK.cl);
-      c.chgCustomLT[i] = -sumD(CK.nca) + sumD(CK.ncl);
-      c.cashAfterOps[i] = c.copat[i] + c.netChgWI[i] + c.chgPrepaid[i] + c.chgOtherCA[i] + c.chgAccruedRev[i] + c.chgDueToLT[i] + c.chgOtherCL[i] + c.chgCustomCur[i];
-      c.interestPaid[i] = S.intExisting[i] + S.intNew[i]; c.chgIntPayable[i] = d('intPayable');
-      c.cpExisting[i] = -S.cpSeniorExisting[p]; c.cpNew[i] = -S.cpSeniorNew[p] - S.cpSubNew[p]; c.cpLeasePaid[i] = -S.cpLease[p];
-      c.prefDivPaid[i] = S.prefDiv[i];
-      c.pikAdded[i] = pik[i]; // capitalised interest is expensed but not paid in cash
-      c.totFinPayments[i] = c.interestPaid[i] + c.chgIntPayable[i] + c.cpExisting[i] + c.cpNew[i] + c.cpLeasePaid[i] + c.prefDivPaid[i] + c.pikAdded[i];
-      c.cashBeforeLT[i] = c.cashAfterOps[i] + c.totFinPayments[i];
-      c.netPlantExp[i] = -(d('netPPE') - S.depCogs[i] - S.depOpex[i]) + S.gainSale[i];
-      c.chgIntang[i] = -(d('netIntang') - S.goodwillImp[i] - S.otherAmort[i]);
-      c.chgInvestments[i] = -d('investments') + S.divIncome[i];
-      c.chgMktSec[i] = -(d('mktSec') + d('excessSec')) + S.intIncome[i];
-      c.fxCash[i] = S.fx[i]; c.sundry1Cash[i] = S.sundry1[i]; c.sundry2Cash[i] = S.sundry2[i];
-      c.chgDueFromLT[i] = -d('dueFromSisterLT'); c.chgOtherTangible[i] = -d('otherTangible');
-      c.chgOtherNCL1[i] = d('otherNCL1'); c.chgOtherNCL2[i] = d('otherNCL2'); c.chgOtherNCL3[i] = d('otherNCL3');
-      c.unusual1Cash[i] = S.unusual1[i]; c.unusual2Cash[i] = S.unusual2[i];
-      c.cashBeforeFin[i] = c.cashBeforeLT[i] + ['netPlantExp', 'chgIntang', 'chgInvestments', 'chgMktSec', 'fxCash', 'sundry1Cash', 'sundry2Cash', 'chgDueFromLT', 'chgOtherTangible', 'chgOtherNCL1', 'chgOtherNCL2', 'chgOtherNCL3', 'unusual1Cash', 'unusual2Cash', 'chgCustomLT'].reduce((s, k) => s + c[k][i], 0);
-      c.chgSTD[i] = d('stdExisting') + d('stdNew');
-      c.chgLTD[i] = S.cpSeniorExisting[i] + S.cpSeniorNew[i] + S.cpSubNew[i] + d('ltSeniorExisting') + d('ltSeniorNew') + d('ltSubNew') - pik[i];
+      c.chgWC[i] = ['chgAR', 'chgInv', 'chgAdv', 'chgOtherCA', 'chgAP', 'chgAccrued', 'chgDownPay', 'chgTaxPay', 'chgOtherCL', 'chgCustomCur'].reduce((s, k) => s + c[k][i], 0);
+      c.cfo[i] = c.npaui[i] + c.addDA[i] + c.lessGain[i] + c.addPik[i] + c.chgWC[i];
+      c.capex[i] = -(d('netPPE') - S.depOpex[i]) + S.gainSale[i];       // −additions + disposal proceeds
+      c.chgIntang[i] = -(d('netIntang') - S.otherAmort[i]);
+      c.chgInvestments[i] = -d('investments');
+      c.chgMktSec[i] = -(d('mktSec') + d('excessSec'));
+      c.chgOtherNCA[i] = -d('otherTangible');
+      c.chgCustomNCA[i] = -sumD(CK.nca);
+      c.cfi[i] = ['capex', 'chgIntang', 'chgInvestments', 'chgMktSec', 'chgOtherNCA', 'chgCustomNCA'].reduce((s, k) => s + c[k][i], 0);
+      c.chgDebt[i] = d('debtCurrent') + d('debtNonCurrent') - pik[i];
       c.chgGap[i] = d('fundingGap');
-      c.chgLease[i] = S.cpLease[i] + d('ltLease');
-      c.chgMinority[i] = d('minorityInt') + S.minority[i];
-      c.provisionCash[i] = d('provisionBal') + S.provisionCharge[i];
-      c.chgOtherGrey[i] = d('otherGrey');
-      c.chgNetWorth[i] = ['pref', 'common', 'apic', 'treasury', 'legal', 'general', 'otherReserves'].concat(CK.eq).reduce((s, k) => s + d(k), 0) + S.otherAdj[i];
-      c.commonDivPaid[i] = -S.divPayable[p] + S.commonDiv[i] + S.divPayable[i];
-      c.netCashFlow[i] = c.cashBeforeFin[i] + ['chgSTD', 'chgLTD', 'chgGap', 'chgLease', 'chgMinority', 'provisionCash', 'chgOtherGrey', 'chgNetWorth', 'commonDivPaid'].reduce((s, k) => s + c[k][i], 0);
+      c.equityIssued[i] = d('common') + d('apic');
+      c.dividends[i] = S.commonDiv[i];
+      c.chgOtherNCL[i] = d('otherNCL');
+      c.chgCustomNCL[i] = sumD(CK.ncl);
+      c.otherEquity[i] = d('otherReserves') + S.otherAdj[i] + sumD(CK.eq);
+      c.cff[i] = ['chgDebt', 'chgGap', 'equityIssued', 'dividends', 'chgOtherNCL', 'chgCustomNCL', 'otherEquity'].reduce((s, k) => s + c[k][i], 0);
+      c.netCashFlow[i] = c.cfo[i] + c.cfi[i] + c.cff[i];
       c.chgCash[i] = d('cash');
       c.reconcile[i] = c.netCashFlow[i] - c.chgCash[i];
+      c.fcf[i] = c.cfo[i] + c.capex[i] + c.chgIntang[i];
     }
     return c;
   }
 
-  // ---------------------------------------------------------------- fact sheet ratios
-  // fmt: pct | x | days | num
+  // ---------------------------------------------------------------- KPIs
+  // fmt: pct | x | days | num | num2
   const RATIO_GROUPS = [
-    ['Debt service', [
-      ['nopatLessFin', 'NOPAT − financing payments', 'num'], ['nopatLessFinDiv', 'NOPAT − (fin. payments + common div.)', 'num'],
-      ['nopatCov', 'NOPAT / financing payments', 'x'], ['nopatDivCov', 'NOPAT / (fin. payments + common div.)', 'x'],
-      ['copatCov', 'COPAT / financing payments', 'x'], ['copatDivCov', 'COPAT / (fin. payments + common div.)', 'x']]],
-    ['DuPont', [
-      ['ros', 'Return on sales (NPAT / sales)', 'pct'], ['assetUtil', 'Asset utilisation (sales / TA)', 'x'], ['taToEquity', 'Total assets / equity', 'x'],
-      ['roe', 'Return on equity', 'pct'], ['roa', 'Return on assets', 'pct']]],
-    ['Profitability', [
-      ['cogsPct', 'COGS / sales', 'pct'], ['gpm', 'Gross profit / sales', 'pct'], ['sgaPct', 'SG&A / sales', 'pct'], ['provPct', 'Provisions / sales', 'pct'],
-      ['rndPct', 'R&D / sales', 'pct'], ['opm', 'Operating profit margin', 'pct'], ['npbtPct', 'NPBT / sales', 'pct'], ['npatPct', 'NPAT / sales', 'pct'],
-      ['npauiPct', 'NPAUI / sales', 'pct'], ['eps', 'Earnings per share', 'num2'], ['payout', 'Dividends / NPAUI', 'pct'],
-      ['ebitdPct', 'EBITD / sales', 'pct'], ['ebitdaPct', 'EBITDA / sales', 'pct'], ['taxRate', 'Taxes / NPBT', 'pct']]],
-    ['Asset efficiency', [
-      ['wi', 'Working investment', 'num'], ['wiChg', '% change working investment', 'pct'], ['wiRev', 'Working investment / revenue', 'pct'],
-      ['arDays', 'A/R days on hand', 'days'], ['dueFromDays', 'Due from sister co. days', 'days'], ['apDays', 'A/P days on hand', 'days'],
-      ['invDays', 'Total inventory days', 'days'], ['rmDays', 'Raw material days', 'days'], ['wipDays', 'WIP days', 'days'], ['fgDays', 'Finished goods days', 'days'],
-      ['otherInvDays', 'Other inventory days', 'days'], ['accruedDays', 'Accrued expense days', 'days'], ['advDays', 'Advance payments days', 'days'],
-      ['downDays', 'Down payments days', 'days'], ['dueToDays', 'Due to sister co. days', 'days'],
-      ['grossPlantTurn', 'Avg gross plant turnover', 'x'], ['netPlantTurn', 'Avg net plant turnover', 'x'], ['plantLife', 'Gross plant life (yrs)', 'num1'],
-      ['plantUsed', 'Plant used (yrs)', 'num1'], ['plantRemaining', 'Plant life remaining (yrs)', 'num1']]],
-    ['Liquidity & leverage', [
-      ['current', 'Current ratio', 'x'], ['nwc', 'Net working capital', 'num'], ['quick', 'Quick ratio', 'x'], ['caToTl', 'Coverage (CA / TL)', 'x'],
-      ['tlToTnw', 'Total liabilities / tangible NW', 'x'], ['tlToNw', 'Total liabilities / net worth', 'x'], ['debtEquity', 'Debt / equity', 'x'],
-      ['assetLev', 'Asset leverage', 'x'], ['debtToCap', 'Funded debt / total capital', 'pct'],
-      ['icEbitda', 'Interest coverage — EBITDA', 'x'], ['icEbitd', 'Interest coverage — EBITD', 'x'], ['icEbit', 'Interest coverage — EBIT', 'x'],
-      ['icFcf', 'Interest coverage — FCF', 'x'], ['fccStd', 'Fixed charge coverage — FCF (with STD)', 'x'], ['fccNoStd', 'Fixed charge coverage — FCF (w/o STD)', 'x'],
-      ['netDebtEbitda', 'Net debt / EBITDA', 'x']]],
-    ['Financial structure', [
-      ['pStd', '% short-term debt', 'pct'], ['pSpont', '% spontaneous financing', 'pct'], ['pLtd', '% long-term debt', 'pct'], ['pNw', '% net worth', 'pct'],
-      ['pOncl', '% other non-current liabilities', 'pct'], ['pOcl', '% other current liabilities', 'pct'], ['pGrey', '% grey area', 'pct'], ['pTotal', 'Total', 'pct'],
-      ['ltCap', 'Long-term capital', 'num'], ['pSenior', '% senior LTD', 'pct'], ['pLease', '% LT lease', 'pct'], ['pSub', '% subordinated LTD', 'pct'],
-      ['pPref', '% preferred stock', 'pct'], ['pCommon', '% common equity', 'pct'], ['pOtherEq', '% other equity', 'pct']]],
     ['Growth', [
-      ['assetGrowth', 'Asset growth', 'pct'], ['salesGrowth', 'Sales growth', 'pct'], ['niGrowth', 'Net income growth', 'pct'], ['sgr', 'Self-sustainable growth rate', 'pct']]]
+      ['salesGrowth', 'Revenue growth', 'pct'], ['ebitdaGrowth', 'EBITDA growth', 'pct'], ['niGrowth', 'Net profit growth', 'pct']]],
+    ['Profitability', [
+      ['gpm', 'Gross margin', 'pct'], ['ebitdaPct', 'EBITDA margin', 'pct'], ['opm', 'Operating (EBIT) margin', 'pct'], ['npatPct', 'Net margin', 'pct']]],
+    ['Efficiency', [
+      ['arDays', 'Receivable days', 'days'], ['invDays', 'Inventory days', 'days'], ['apDays', 'Payable days', 'days'],
+      ['ccc', 'Cash conversion cycle (days)', 'days'], ['assetUtil', 'Asset turnover', 'x']]],
+    ['Liquidity', [
+      ['current', 'Current ratio', 'x'], ['quick', 'Quick ratio', 'x'], ['nwc', 'Net working capital', 'num']]],
+    ['Leverage', [
+      ['debtEquity', 'Debt / equity', 'x'], ['netDebtEbitda', 'Net debt / EBITDA', 'x'], ['icEbitda', 'Interest cover (EBITDA / interest)', 'x']]],
+    ['Returns', [
+      ['roe', 'Return on equity', 'pct'], ['roa', 'Return on assets', 'pct'], ['roce', 'Return on capital employed', 'pct'], ['eps', 'Earnings per share', 'num2']]]
   ];
   const RATIO_INDEX = {}; RATIO_GROUPS.forEach(g => g[1].forEach(r => { RATIO_INDEX[r[0]] = { label: r[1], fmt: r[2], group: g[0] }; }));
 
-  function fundedDebt(S, i) {
-    return sumKeys(S, ['stdExisting', 'stdNew', 'cpSeniorExisting', 'cpSeniorNew', 'cpLease', 'cpSubNew'], i) + S.totalLTD[i] + S.fundingGap[i];
-  }
+  /** Borrowings counted as debt: loans, leases, revolver, and any financing still needed. */
+  function fundedDebt(S, i) { return S.debtCurrent[i] + S.debtNonCurrent[i] + S.fundingGap[i]; }
+  function ebitdaAt(S, i) { return S.ebit[i] - S.depOpex[i] - S.otherAmort[i]; }
 
   function computeRatios(S, c, N) {
     const R = {}; Object.keys(RATIO_INDEX).forEach(k => { R[k] = new Array(N).fill(NaN); });
     for (let i = 0; i < N; i++) {
-      const s = S.sales[i], g = k => S[k][i], has = i > 0;
-      const intExp = g('intExisting') + g('intNew');
-      const dep = g('depCogs') + g('depOpex'), amort = g('goodwillImp') + g('otherAmort');
-      const ebitda = g('ebit') - dep - amort, ebitd = g('ebit') - dep;
+      const g = k => S[k][i], s = g('sales'), cg = -g('cogs'), has = i > 0;
+      const ebitda = ebitdaAt(S, i), fd = fundedDebt(S, i);
       if (has) {
-        const fin = c.totFinPayments[i], cdiv = c.commonDivPaid[i];
-        R.nopatLessFin[i] = c.nopat[i] + fin; R.nopatLessFinDiv[i] = c.nopat[i] + fin + cdiv;
-        R.nopatCov[i] = div(c.nopat[i], -fin); R.nopatDivCov[i] = div(c.nopat[i], -(fin + cdiv));
-        R.copatCov[i] = div(c.copat[i], -fin); R.copatDivCov[i] = div(c.copat[i], -(fin + cdiv));
+        R.salesGrowth[i] = div(s, S.sales[i - 1]) - 1;
+        R.ebitdaGrowth[i] = div(ebitda, ebitdaAt(S, i - 1)) - 1;
+        R.niGrowth[i] = div(g('npaui'), S.npaui[i - 1]) - 1;
       }
-      R.ros[i] = div(g('npat'), s); R.assetUtil[i] = div(s, g('totalAssets')); R.taToEquity[i] = div(g('totalAssets'), g('totalEquity'));
-      R.roe[i] = R.ros[i] * R.assetUtil[i] * R.taToEquity[i]; R.roa[i] = div(g('npat'), g('totalAssets'));
-      R.cogsPct[i] = div(-g('cogs'), s); R.gpm[i] = div(g('grossProfit'), s); R.sgaPct[i] = div(-g('sga'), s); R.provPct[i] = div(-g('provisions'), s);
-      R.rndPct[i] = div(-g('rnd'), s); R.opm[i] = div(g('ebit'), s); R.npbtPct[i] = div(g('npbt'), s); R.npatPct[i] = div(g('npat'), s); R.npauiPct[i] = div(g('npaui'), s);
-      R.eps[i] = div(g('npaui'), g('shares')); R.payout[i] = div(-g('prefDiv') - g('commonDiv'), g('npaui'));
-      R.ebitdPct[i] = div(ebitd, s); R.ebitdaPct[i] = div(ebitda, s); R.taxRate[i] = div(-g('totalTax'), g('npbt'));
-      const wi = g('netAR') + g('totalInv') + g('advPay') + g('dueFromSisterOp') - (g('ap') + g('accruedExp') + g('downPay') + g('dueToSisterOp'));
-      R.wi[i] = wi; if (has) R.wiChg[i] = div(wi, R.wi[i - 1]) - 1; R.wiRev[i] = div(wi, s);
-      const cg = -g('cogs');
-      R.arDays[i] = div(g('ar'), s) * 365; R.dueFromDays[i] = div(g('dueFromSisterOp'), s) * 365; R.apDays[i] = div(g('ap'), cg) * 365;
-      R.invDays[i] = div(g('totalInv'), cg) * 365; R.rmDays[i] = div(g('rm'), cg) * 365; R.wipDays[i] = div(g('wip'), cg) * 365; R.fgDays[i] = div(g('fg'), cg) * 365;
-      R.otherInvDays[i] = div(g('otherInv'), cg) * 365; R.accruedDays[i] = div(g('accruedExp'), cg - g('sga')) * 365; R.advDays[i] = div(g('advPay'), cg) * 365;
-      R.downDays[i] = div(g('downPay'), s) * 365; R.dueToDays[i] = div(g('dueToSisterOp'), cg) * 365;
-      if (has) {
-        R.grossPlantTurn[i] = div(s, (S.grossPlant[i - 1] + g('grossPlant')) / 2); R.netPlantTurn[i] = div(s, (S.netPPE[i - 1] + g('netPPE')) / 2);
-      }
-      R.plantLife[i] = div(g('grossPlant'), -dep); R.plantUsed[i] = div(-g('accumDep'), -dep); R.plantRemaining[i] = div(g('netPPE'), -dep);
-      R.current[i] = div(g('tca'), g('tcl')); R.nwc[i] = g('tca') - g('tcl');
-      R.quick[i] = div(g('cash') + g('mktSec') + g('excessSec') + g('netAR'), g('tcl')); R.caToTl[i] = div(g('tca'), g('totalLiab'));
-      R.tlToTnw[i] = div(g('totalLiab'), g('totalEquity') - g('netIntang')); R.tlToNw[i] = div(g('totalLiab'), g('totalEquity'));
-      const fd = fundedDebt(S, i);
-      R.debtEquity[i] = div(fd, g('totalEquity')); R.assetLev[i] = div(g('totalAssets'), g('totalEquity')); R.debtToCap[i] = div(fd, fd + g('totalEquity'));
-      R.icEbitda[i] = div(ebitda, -intExp); R.icEbitd[i] = div(ebitd, -intExp); R.icEbit[i] = div(g('ebit'), -intExp);
-      if (has) {
-        R.icFcf[i] = div(g('ebit') + c.netPlantExp[i] - c.netChgWI[i] - dep, -intExp);
-        const tr = div(-g('totalTax'), g('npbt')), gross = t => (isFinite(t) && t < 1 ? 1 - t : 1);
-        const fcf = g('ebit') + c.netPlantExp[i] - c.netChgWI[i] - dep - amort;
-        R.fccStd[i] = Math.abs(div(fcf, -intExp + (-g('prefDiv') - c.chgSTD[i] - c.chgLTD[i]) / gross(tr)));
-        R.fccNoStd[i] = Math.abs(div(fcf, -intExp + (-g('prefDiv') - c.chgLTD[i]) / gross(tr)));
-      }
+      R.gpm[i] = div(g('grossProfit'), s); R.ebitdaPct[i] = div(ebitda, s); R.opm[i] = div(g('ebit'), s); R.npatPct[i] = div(g('npaui'), s);
+      R.arDays[i] = div(g('ar'), s) * 365; R.invDays[i] = div(g('inventory'), cg) * 365; R.apDays[i] = div(g('ap'), cg) * 365;
+      R.ccc[i] = R.arDays[i] + R.invDays[i] - R.apDays[i];
+      R.assetUtil[i] = div(s, g('totalAssets'));
+      R.current[i] = div(g('tca'), g('tcl'));
+      R.quick[i] = div(g('cash') + g('mktSec') + g('excessSec') + g('ar'), g('tcl'));
+      R.nwc[i] = g('tca') - g('tcl');
+      R.debtEquity[i] = div(fd, g('totalEquity'));
       R.netDebtEbitda[i] = div(fd - g('cash') - g('mktSec') - g('excessSec'), ebitda);
-      const ta = g('totalAssets');
-      R.pStd[i] = div(g('stdExisting') + g('stdNew'), ta);
-      R.pSpont[i] = div(g('ap') + g('accruedExp') + g('downPay') + g('dueToSisterOp'), ta);
-      R.pLtd[i] = div(sumKeys(S, ['cpSeniorExisting', 'cpSeniorNew', 'cpLease', 'cpSubNew'], i) + g('totalLTD') + g('fundingGap'), ta);
-      R.pNw[i] = div(g('totalEquity'), ta);
-      R.pOncl[i] = div(g('otherNCL1') + g('otherNCL2') + g('otherNCL3') + g('ltTax'), ta);
-      R.pOcl[i] = div(g('taxPayable') + g('intPayable') + g('divPayable') + g('dueToSisterLT') + g('otherCL') + g('cpTax'), ta);
-      R.pGrey[i] = div(g('totalGrey'), ta);
-      R.pTotal[i] = ['pStd', 'pSpont', 'pLtd', 'pNw', 'pOncl', 'pOcl', 'pGrey'].reduce((x, k) => x + (isFinite(R[k][i]) ? R[k][i] : 0), 0);
-      const ltc = sumKeys(S, ['cpSeniorExisting', 'cpSeniorNew', 'cpLease', 'cpTax', 'cpSubNew', 'ltLease', 'ltSeniorExisting', 'ltSeniorNew', 'ltSubNew', 'ltTax', 'fundingGap', 'pref', 'common', 'apic', 'reClosing', 'treasury', 'legal', 'general', 'otherReserves'], i);
-      R.ltCap[i] = ltc;
-      R.pSenior[i] = div(g('cpSeniorExisting') + g('cpSeniorNew') + g('ltSeniorExisting') + g('ltSeniorNew') + g('fundingGap'), ltc);
-      R.pLease[i] = div(g('cpLease') + g('ltLease'), ltc);
-      R.pSub[i] = div(g('cpTax') + g('cpSubNew') + g('ltTax') + g('ltSubNew'), ltc);
-      R.pPref[i] = div(g('pref'), ltc); R.pCommon[i] = div(g('common') + g('apic') + g('reClosing'), ltc);
-      R.pOtherEq[i] = div(g('treasury') + g('legal') + g('general') + g('otherReserves'), ltc);
-      if (has) {
-        R.assetGrowth[i] = div(ta, S.totalAssets[i - 1]) - 1; R.salesGrowth[i] = div(s, S.sales[i - 1]) - 1; R.niGrowth[i] = div(g('npaui'), S.npaui[i - 1]) - 1;
-      }
-      R.sgr[i] = R.roe[i] * (1 - (isFinite(R.payout[i]) ? R.payout[i] : 0));
+      R.icEbitda[i] = div(ebitda, -g('interest'));
+      R.roe[i] = div(g('npaui'), g('totalEquity')); R.roa[i] = div(g('npaui'), g('totalAssets'));
+      R.roce[i] = div(g('ebit'), g('totalEquity') + fd);
+      R.eps[i] = div(g('npaui'), g('shares'));
     }
     return R;
   }
 
+  /** Optional loan covenants: a KPI with a minimum (>=) or maximum (<=), tested every year. */
   function covenants(state, res) {
-    return (state.covenants || []).map(cv => {
-      const series = res.ratios[cv.metric] || [];
-      const meta = RATIO_INDEX[cv.metric] || { fmt: 'x' };
+    return (state.covenants || []).filter(cv => RATIO_INDEX[cv.metric]).map(cv => {
+      const series = res.ratios[cv.metric];
+      const meta = RATIO_INDEX[cv.metric];
       const thr = num(cv.threshold) / (meta.fmt === 'pct' ? 100 : 1);
       const results = series.map(v => (!isFinite(v) ? null : cv.op === '<=' ? v <= thr : v >= thr));
       return { metric: cv.metric, label: meta.label, op: cv.op, threshold: thr, fmt: meta.fmt, values: series, results };
@@ -721,10 +565,9 @@
     const rows = { year: [], ebit: [], taxOnEbit: [], nopat: [], da: [], capex: [], chgWC: [], fcff: [], factor: [], pv: [], ebitda: [] };
     for (let k = 0; k < P; k++) {
       const i = H + k;
-      const ebit = S.ebit[i], da = -(S.depCogs[i] + S.depOpex[i] + S.goodwillImp[i] + S.otherAmort[i]);
-      const capex = cf.netPlantExp[i] + cf.chgIntang[i];
-      // operating working capital only (non-operational sister-company balances are treated as financing)
-      const chgWC = cf.netChgWI[i] + cf.chgPrepaid[i] + cf.chgOtherCA[i] + cf.chgAccruedRev[i] + cf.chgOtherCL[i] + cf.chgCustomCur[i];
+      const ebit = S.ebit[i], da = -(S.depOpex[i] + S.otherAmort[i]);
+      const capex = cf.capex[i] + cf.chgIntang[i];
+      const chgWC = cf.chgWC[i];
       const tax = ebit > 0 ? -ebit * t : 0;
       const fcff = ebit + tax + da + capex + chgWC;
       const n = k + 1 - (mid ? 0.5 : 0), factor = 1 / Math.pow(1 + r, n);
@@ -740,23 +583,21 @@
       tv = r > g ? fcffN * (1 + g) / (r - g) : NaN;
       impliedMultiple = div(tv, ebitdaN);
     }
-    const tvFactor = 1 / Math.pow(1 + r, P);
-    const pvTV = tv * tvFactor;
-    const sumPV = rows.pv.reduce((a, b) => a + b, 0);
+    const pvTV = tv / Math.pow(1 + r, P);
+    const sumPV = rows.pv.reduce((x, y) => x + y, 0);
     const ev = sumPV + pvTV;
-    // bridge at the valuation date (last historical year end)
+    // bridge at the valuation date (end of the last actual year)
     const b = H - 1;
     const debt = fundedDebt(S, b);
     const cash = S.cash[b] + S.mktSec[b] + S.excessSec[b];
-    const minority = S.minorityInt[b], pref = S.pref[b];
-    const invest = v.addInvestments ? S.investments[b] + S.dueFromSisterLT[b] : 0;
-    const equity = ev - debt + cash - minority - pref + invest;
+    const invest = v.addInvestments ? S.investments[b] : 0;
+    const equity = ev - debt + cash + invest;
     const shares = S.shares[b], price = S.stockPrice[b];
     const perShare = div(equity, shares);
     return {
       wacc: r, waccBuild: w, g, terminal: v.terminal === 'exit' ? 'exit' : 'gordon', exitMultiple: num(v.exitMultiple), midYear: mid,
       rows, tv, pvTV, sumPV, ev, tvShare: div(pvTV, ev), impliedMultiple, impliedGrowth,
-      bridge: { debt, cash, minority, pref, invest, equity }, shares, price, perShare, upside: div(perShare, price) - 1,
+      bridge: { debt, cash, minority: 0, pref: 0, invest, equity }, shares, price, perShare, upside: div(perShare, price) - 1,
       valuationYear: res.years[b]
     };
   }
@@ -781,15 +622,15 @@
   function histAverage(res, key, method) {
     const { H, V: S } = res, x = S[key];
     const vals = [];
-    const push = (num_, den, mult) => { if (den && isFinite(den) && den !== 0) vals.push(Math.abs(num_) / Math.abs(den) * mult); };
+    const push = (n, den, mult) => { if (den && isFinite(den) && den !== 0) vals.push(Math.abs(n) / Math.abs(den) * mult); };
     if (method === 'growth') {
       // CAGR of the magnitude (expenses are stored negative); needs the same sign at both ends
       let f = -1; for (let i = 0; i < H; i++) if (x[i] !== 0) { f = i; break; }
       if (f >= 0 && H - 1 > f && x[H - 1] !== 0 && Math.sign(x[f]) === Math.sign(x[H - 1])) return (Math.pow(x[H - 1] / x[f], 1 / (H - 1 - f)) - 1) * 100;
       return NaN;
     }
-    const L = (res.by || BY)[key] || {};
-    if (method === 'value' || method === 'flat') return L.signed || L.raw ? x[H - 1] : Math.abs(x[H - 1]);
+    const L0 = (res.by || BY)[key] || {};
+    if (method === 'value' || method === 'flat') return L0.signed || L0.raw ? x[H - 1] : Math.abs(x[H - 1]);
     for (let i = 0; i < H; i++) {
       const g = k => S[k][i];
       switch (method) {
@@ -799,22 +640,18 @@
         case 'daysCogs': push(x[i], g('cogs'), 365); break;
         case 'daysCogsSga': push(x[i], Math.abs(g('cogs')) + Math.abs(g('sga')), 365); break;
         case 'pctGrossPlant': push(x[i], g('grossPlant'), 100); break;
-        case 'pctGoodwill': push(x[i], g('goodwill'), 100); break;
         case 'pctOtherIntang': push(x[i], g('otherIntang'), 100); break;
-        case 'pctAR': push(x[i], g('ar'), 100); break;
         case 'taxRate': if (g('npbt') > 0) push(x[i], g('npbt'), 100); break;
         case 'payout': if (g('npaui') > 0) push(x[i], g('npaui'), 100); break;
-        case 'coupon': push(x[i], g('pref'), 100); break;
         case 'rateSecurities': push(x[i], g('mktSec'), 100); break;
-        case 'pctTax': push(x[i], g('totalTax'), 100); break;
-        case 'pctDiv': push(x[i], g('commonDiv'), 100); break;
+        case 'pctTax': push(x[i], g('currentTax'), 100); break;
       }
     }
-    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : NaN;
+    return vals.length ? vals.reduce((p, q) => p + q, 0) / vals.length : NaN;
   }
 
   return {
-    LINES, BY, SECTIONS, METHODS: M, PCT_METHODS, CF_ROWS, RATIO_GROUPS, RATIO_INDEX,
+    MODEL_VERSION, LINES, BY, SECTIONS, METHODS: M, PCT_METHODS, CF_ROWS, RATIO_GROUPS, RATIO_INDEX,
     dims, run, dcf, dcfSensitivity, wacc, histAverage, fundedDebt, CUSTOM_PLACES, customLines, linesFor, byFor
   };
 });

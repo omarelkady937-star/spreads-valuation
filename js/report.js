@@ -20,10 +20,10 @@
 
   // Ratios worth explaining to a non-specialist reader.
   const KEY_RATIOS = [
-    ['salesGrowth', 'Sales growth', 'How fast revenue grows year on year.'],
-    ['gpm', 'Gross margin', 'Share of each sale left after the direct cost of the goods sold.'],
-    ['ebitdaPct', 'EBITDA margin', 'Operating cash profit (before depreciation, interest and tax) per unit of sales.'],
-    ['npatPct', 'Net margin', 'Profit after tax per unit of sales.'],
+    ['salesGrowth', 'Revenue growth', 'How fast revenue grows year on year.'],
+    ['gpm', 'Gross margin', 'Share of revenue left after the direct cost of sales.'],
+    ['ebitdaPct', 'EBITDA margin', 'Operating cash profit (before depreciation, interest and tax) per unit of revenue.'],
+    ['npatPct', 'Net margin', 'Profit after tax per unit of revenue.'],
     ['roe', 'Return on equity', 'Profit after tax earned on the shareholders’ capital.'],
     ['current', 'Current ratio', 'Short-term assets ÷ short-term liabilities. Above 1.0 means short-term obligations are covered.'],
     ['quick', 'Quick ratio', 'Like the current ratio but excluding inventory — the most liquid cover.'],
@@ -33,16 +33,17 @@
     ['arDays', 'Receivable days', 'Average days customers take to pay.'],
     ['invDays', 'Inventory days', 'Days of cost of sales held as stock.'],
     ['apDays', 'Payable days', 'Average days taken to pay suppliers.'],
-    ['copatCov', 'Debt service cover (COPAT)', 'Cash operating profit after tax ÷ interest and scheduled repayments.']
+    ['ccc', 'Cash conversion cycle', 'Receivable days + inventory days − payable days: how long cash is tied up in operations.'],
+    ['roce', 'Return on capital employed', 'Operating profit earned on equity plus borrowings.']
   ];
   const GLOSSARY = [
     ['A / E', 'Actual (historical) year / Estimated (projected) year.'],
     ['EBIT', 'Earnings before interest and tax — operating profit.'],
     ['EBITDA', 'EBIT plus depreciation and amortization — a proxy for operating cash profit.'],
-    ['NPAUI', 'Net profit after unusual items — the bottom-line profit available to shareholders.'],
-    ['NOPAT / COPAT', 'Net / cash operating profit after tax, as used in the bank cash-flow format.'],
-    ['Working investment', 'Receivables + inventory + advances − payables − accruals: cash tied up in daily operations.'],
-    ['New money need', 'Funding the plan requires beyond existing sources; shown as a balance-sheet plug.'],
+    ['Net profit', 'Profit after tax — the bottom line available to shareholders.'],
+    ['Working capital', 'Receivables + inventory + advances − payables − accruals: cash tied up in daily operations.'],
+    ['Free cash flow', 'Cash from operations less investment in PP&E and intangibles.'],
+    ['Financing needed', 'A cash shortfall the plan must still fund (with a loan, credit line or equity); shown as a balance-sheet liability.'],
     ['FCFF', 'Free cash flow to the firm: cash generated after tax and investment, before any financing.'],
     ['WACC', 'Weighted average cost of capital — the blended return required by lenders and shareholders, used as the discount rate.'],
     ['Terminal value', 'Value of all cash flows after the last forecast year.'],
@@ -64,11 +65,11 @@
       ', an average of <b>' + pct(cagr) + ' a year</b>. The EBITDA margin moves from ' + pct(m0) + ' to <b>' + pct(m1) + '</b>' +
       (isFinite(m0) && isFinite(m1) ? (m1 > m0 + 0.002 ? ' (improving)' : m1 < m0 - 0.002 ? ' (declining)' : ' (broadly stable)') : '') + '.');
     out.push(peakGap > 0.5
-      ? 'The plan needs <b>additional funding</b>: the balance sheet shows a new money need peaking at <b>' + cur + ' ' + big(peakGap) + '</b> in ' + gapYear + '.'
-      : 'The plan is <b>self-funding</b>: no new money is required, and surplus cash builds to ' + cur + ' ' + big(V.excessSec[N - 1] + V.cash[N - 1]) + ' by ' + y[N - 1] + '.');
+      ? 'The plan needs <b>additional funding</b>: the cash shortfall peaks at <b>' + cur + ' ' + big(peakGap) + '</b> in ' + gapYear + '.'
+      : 'The plan is <b>self-funding</b>: no extra financing is required, and surplus cash builds to ' + cur + ' ' + big(V.excessSec[N - 1] + V.cash[N - 1]) + ' by ' + y[N - 1] + '.');
     const fails = [];
     res.covenants.forEach(c => { for (let i = H; i < N; i++) if (c.results[i] === false) { fails.push(c.label); break; } });
-    if (res.covenants.length) out.push(fails.length ? '<b>Covenant warning:</b> ' + esc(fails.join(', ')) + ' fail' + (fails.length === 1 ? 's' : '') + ' in at least one projected year.' : 'All ' + res.covenants.length + ' covenant tests pass in every projected year.');
+    if (res.covenants.length) out.push(fails.length ? '<b>Loan covenant warning:</b> ' + esc(fails.join(', ')) + ' fail' + (fails.length === 1 ? 's' : '') + ' in at least one forecast year.' : 'All ' + res.covenants.length + ' loan covenant tests pass in every forecast year.');
     out.push('The DCF (WACC <b>' + pct(d.wacc) + '</b>, ' + (d.terminal === 'exit' ? 'exit at ' + d.exitMultiple.toFixed(1) + 'x EBITDA' : 'long-term growth ' + pct(d.g)) + ') values the business at an enterprise value of <b>' + cur + ' ' + big(d.ev) +
       '</b> and the equity at <b>' + cur + ' ' + big(d.bridge.equity) + '</b>' + (isFinite(d.perShare) ? ', or <b>' + cur + ' ' + d.perShare.toFixed(2) + ' per share</b>' : '') +
       (isFinite(d.upside) ? ' — ' + (d.upside >= 0 ? '<b>' + pct(d.upside) + ' above</b>' : '<b>' + pct(-d.upside) + ' below</b>') + ' the current price of ' + d.price.toFixed(2) + '.' : '.') +
@@ -105,21 +106,21 @@
         ['Enterprise value', fmtN(d.ev), 'WACC ' + pct(d.wacc)],
         ['Revenue ' + res.years[N - 1], fmtN(V.sales[N - 1]), 'CAGR ' + pct(Math.pow(V.sales[N - 1] / V.sales[H - 1], 1 / res.P) - 1)],
         ['EBITDA margin ' + res.years[N - 1], pct(res.ratios.ebitdaPct[N - 1]), 'last actual ' + pct(res.ratios.ebitdaPct[H - 1])],
-        ['Peak new money need', fmtN(Math.max.apply(null, V.fundingGap.slice(H))), 'funding beyond existing sources']
+        ['Peak financing needed', fmtN(Math.max.apply(null, V.fundingGap.slice(H))), 'cash shortfall to fund']
       ];
       const probs = issues(res);
       pages.push('<section class="r-page r-cover">' +
         '<div class="r-title"><div class="r-kicker">Financial model &amp; valuation report</div><h1>' + esc(company) + '</h1>' +
-        '<p class="r-meta">Prepared ' + esc(today) + (o.preparedBy ? ' by ' + esc(o.preparedBy) : '') + ' · Historical ' + res.years[0] + '–' + res.years[H - 1] + ' · Forecast ' + res.years[H] + '–' + res.years[N - 1] + ' · Amounts in ' + esc(units) + '</p></div>' +
+        '<p class="r-meta">Prepared ' + esc(today) + (o.preparedBy ? ' by ' + esc(o.preparedBy) : '') + ' · Actual ' + res.years[0] + '–' + res.years[H - 1] + ' · Forecast ' + res.years[H] + '–' + res.years[N - 1] + ' · Amounts in ' + esc(units) + '</p></div>' +
         '<div class="r-tiles">' + tiles.map(t => '<div class="r-tile"><div class="k">' + esc(t[0]) + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div>' +
         '<h3>Summary</h3>' + story(state, res).map(p => '<p class="r-story">' + p + '</p>').join('') +
         '<div class="r-checks ' + (probs.length ? 'bad' : 'ok') + '">' + (probs.length ? '⚠ Model checks: ' + esc(probs.join('; ')) : '✓ Model checks passed: the balance sheet balances in every year and the projected cash flow reconciles to the change in cash.') + '</div>' +
         '<h3>Key figures</h3><table class="r-tbl r-small">' + head(units) + '<tbody>' +
-        tr('Net sales', V.sales) + tr('Sales growth', res.ratios.salesGrowth, '', pct) + tr('EBITDA margin', res.ratios.ebitdaPct, '', pct) + tr('Net profit (NPAUI)', V.npaui, 'b') +
-        tr('Net debt / EBITDA (negative = net cash)', res.ratios.netDebtEbitda, '', v => fmtR(v, 'x')) + tr('New money need', V.fundingGap) + '</tbody></table>' +
+        tr('Revenue', V.sales) + tr('Revenue growth', res.ratios.salesGrowth, '', pct) + tr('EBITDA margin', res.ratios.ebitdaPct, '', pct) + tr('Net profit', V.npaui, 'b') +
+        tr('Net debt / EBITDA (negative = net cash)', res.ratios.netDebtEbitda, '', v => fmtR(v, 'x')) + tr('Free cash flow', res.cf.fcf) + tr('Financing needed', V.fundingGap) + '</tbody></table>' +
         '</section>');
       pages.push('<section class="r-page">' + pageHead('Performance at a glance', 'Lighter bars are actual years; the rest are forecasts.') +
-        '<div class="r-chart-title">Net sales, EBITDA and net profit (NPAUI)</div><div class="chart r-chart" id="rcRev"></div>' +
+        '<div class="r-chart-title">Revenue, EBITDA and net profit</div><div class="chart r-chart" id="rcRev"></div>' +
         '<div class="r-chart-title">Free cash flow to firm — cash generated after tax and investment, before financing</div><div class="chart r-chart" id="rcFcff"></div></section>');
     }
 
@@ -146,29 +147,25 @@
         lines.map(l => tr(l.label, V[l.key], l.grand ? 'g' : l.total ? 't' : l.sub ? 'b' : '', l.raw ? (x => (isFinite(x) ? (+x).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '')) : null)).join('');
     }).join('');
     if (o.is) pages.push('<section class="r-page">' + pageHead('Income statement', 'Expenses are shown in brackets. Empty lines are omitted.') + '<table class="r-tbl">' + head('') + '<tbody>' + stmtTable(['is', 'memo']) + '</tbody></table></section>');
-    if (o.bs) pages.push('<section class="r-page">' + pageHead('Balance sheet', 'Year-end balances. In forecast years, any shortfall appears as “new money need” and any surplus as excess marketable securities.') +
-      '<table class="r-tbl">' + head('') + '<tbody>' + stmtTable(['ca', 'fa', 'nca', 'cl', 'ncl', 'grey', 'eq']) + tr('Balance check (should be –)', V.check, 'chk') + '</tbody></table></section>');
+    if (o.bs) pages.push('<section class="r-page">' + pageHead('Balance sheet', 'Year-end balances. In forecast years, any cash shortfall appears as “financing needed” and any surplus as “surplus cash invested”.') +
+      '<table class="r-tbl">' + head('') + '<tbody>' + stmtTable(['ca', 'fa', 'nca', 'cl', 'ncl', 'eq']) + tr('Balance check (should be –)', V.check, 'chk') + '</tbody></table></section>');
     if (o.cf) {
-      const c = res.cf, F = fn => range(0, N).map(fn);
-      const rows = [
-        ['NPAUI (net profit)', c.npaui], ['Non-cash and non-operating items', F(i => c.nopat[i] - c.npaui[i])], ['NOPAT', c.nopat, 'b'],
-        ['+ Depreciation & amortization', F(i => c.addDep[i] + c.addAmort[i])], ['COPAT — cash operating profit after tax', c.copat, 't'],
-        ['Change in working investment', c.netChgWI], ['Other operating items', F(i => c.cashAfterOps[i] - c.copat[i] - c.netChgWI[i])],
-        ['Cash after current operations', c.cashAfterOps, 't'], ['Interest paid in cash', F(i => c.interestPaid[i] + c.chgIntPayable[i] + (c.pikAdded[i] || 0))],
-        ['Scheduled debt & lease repayments', F(i => c.cpExisting[i] + c.cpNew[i] + c.cpLeasePaid[i])], ['Preferred dividends', c.prefDivPaid],
-        ['Cash before long-term uses', c.cashBeforeLT, 't'], ['Net capital expenditure', c.netPlantExp], ['Other investing items', F(i => c.cashBeforeFin[i] - c.cashBeforeLT[i] - c.netPlantExp[i])],
-        ['Cash before financing', c.cashBeforeFin, 't'], ['New borrowing (net)', F(i => c.chgSTD[i] + c.chgLTD[i] + c.chgLease[i])], ['New money need (change)', c.chgGap],
-        ['Equity & other financing', F(i => c.chgMinority[i] + c.provisionCash[i] + c.chgOtherGrey[i] + c.chgNetWorth[i])], ['Common dividends paid', c.commonDivPaid],
-        ['Net cash flow', c.netCashFlow, 'g'], ['Change in cash on the balance sheet', c.chgCash], ['Reconciliation (should be –)', c.reconcile, 'chk']
-      ];
-      pages.push('<section class="r-page">' + pageHead('Cash flow', 'Bank cash-flow format: from profit to cash generated by operations, then debt service, investment and financing. The first year shown has no prior year to compare against.') +
-        '<table class="r-tbl">' + head('') + '<tbody>' + rows.map(r => tr(r[0], r[1], r[2])).join('') + '</tbody></table></section>');
+      const c = res.cf, SECN = { op: 'Operating activities', inv: 'Investing activities', fin: 'Financing activities' };
+      let last = null, body = '';
+      SV.CF_ROWS.forEach(r => {
+        if (r[3] && r[3] !== last) body += '<tr class="sec"><td colspan="' + (idx.length + 1) + '">' + SECN[r[3]] + '</td></tr>';
+        last = r[3] || last;
+        if (!r[2] && !nonZero(c[r[0]])) return;
+        body += tr(r[1], c[r[0]], r[2] === 'grand' ? 'g' : r[2] === 'total' ? 't' : r[2] === 'check' ? 'chk' : r[2] ? 'b' : '');
+      });
+      pages.push('<section class="r-page">' + pageHead('Cash flow statement', 'Indirect method: net profit adjusted for non-cash items and working capital, then investing and financing activities. The first year shown has no prior year to compare against.') +
+        '<table class="r-tbl">' + head('') + '<tbody>' + body + '</tbody></table></section>');
     }
     if (o.ratios) {
       const kr = KEY_RATIOS.map(r => { const m = SV.RATIO_INDEX[r[0]]; return '<tr><td>' + esc(r[1]) + '<div class="r-expl">' + esc(r[2]) + '</div></td>' + idx.map(i => '<td class="' + (i < H ? 'a' : '') + '">' + fmtR(res.ratios[r[0]][i], m.fmt) + '</td>').join('') + '</tr>'; }).join('');
-      const cov = res.covenants.length ? '<h3>Covenant tests</h3><table class="r-tbl r-small">' + head('Test') + '<tbody>' + res.covenants.map(c => '<tr><td>' + esc(c.label) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + '</td>' +
+      const cov = res.covenants.length ? '<h3>Loan covenant tests</h3><table class="r-tbl r-small">' + head('Test') + '<tbody>' + res.covenants.map(c => '<tr><td>' + esc(c.label) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + '</td>' +
         idx.map(i => '<td class="' + (i < H ? 'a' : '') + '">' + (c.results[i] === null ? '–' : '<span class="' + (c.results[i] ? 'pass' : 'fail') + '">' + (c.results[i] ? '✓ Pass' : '✕ Fail') + '</span>') + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '';
-      pages.push('<section class="r-page">' + pageHead('Key ratios', 'What each ratio means is explained under its name.') + '<table class="r-tbl r-ratios">' + head('Ratio') + '<tbody>' + kr + '</tbody></table>' + cov + '</section>');
+      pages.push('<section class="r-page">' + pageHead('Key performance indicators', 'What each KPI means is explained under its name.') + '<table class="r-tbl r-ratios">' + head('KPI') + '<tbody>' + kr + '</tbody></table>' + cov + '</section>');
     }
     if (o.valuation) {
       const r = d.rows, ks = r.year.map((_, k) => k), w = d.waccBuild, b = d.bridge;
@@ -181,8 +178,8 @@
         vrow('Free cash flow to firm', r.fcff, 't') + vrow('Discount factor', r.factor, '', x => x.toFixed(3)) + vrow('Present value', r.pv, 'b') + '</tbody></table>' +
         '<div class="r-three"><div><h3>Discount rate (WACC)</h3>' + kv([['Cost of equity', pct(w.ke)], ['After-tax cost of debt', pct(w.kdAfterTax)], ['Debt / equity weights', pct(w.wd) + ' / ' + pct(w.we)], ['WACC', pct(d.wacc), 't'],
           [d.terminal === 'exit' ? 'Exit multiple' : 'Long-term growth', d.terminal === 'exit' ? d.exitMultiple.toFixed(1) + 'x' : pct(d.g)], [d.terminal === 'exit' ? 'Implied growth' : 'Implied exit multiple', d.terminal === 'exit' ? pct(d.impliedGrowth) : fmtR(d.impliedMultiple, 'x')]]) + '</div>' +
-        '<div><h3>From enterprise to equity value</h3>' + kv([['PV of forecast cash flows', fmtN(d.sumPV)], ['PV of terminal value', fmtN(d.pvTV)], ['Enterprise value', fmtN(d.ev), 't'], ['− Debt', fmtN(-b.debt)], ['+ Cash & securities', fmtN(b.cash)],
-          ['− Minority interest & preferred', fmtN(-b.minority - b.pref)], ['+ Investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 't'], ['Value per share', isFinite(d.perShare) ? cur + ' ' + d.perShare.toFixed(2) : 'n/a', 't'],
+        '<div><h3>From enterprise to equity value</h3>' + kv([['PV of forecast cash flows', fmtN(d.sumPV)], ['PV of terminal value', fmtN(d.pvTV)], ['Enterprise value', fmtN(d.ev), 't'], ['− Borrowings', fmtN(-b.debt)], ['+ Cash & short-term investments', fmtN(b.cash)],
+          ['+ Long-term investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 't'], ['Value per share', isFinite(d.perShare) ? cur + ' ' + d.perShare.toFixed(2) : 'n/a', 't'],
           ['Current share price', isFinite(d.price) ? d.price.toFixed(2) : 'n/a'], ['Upside / (downside)', pct(d.upside)]]) + '</div>' +
         '<div><h3>Value per share sensitivity</h3><table class="r-tbl r-sens"><thead><tr><th>WACC</th>' + sens.term.map(t => '<th>' + (sens.exit ? t.toFixed(1) + 'x' : pct(t)) + '</th>').join('') + '</tr></thead><tbody>' +
           sens.grid.map((rw, a) => '<tr><td>' + pct(sens.wacc[a]) + '</td>' + rw.map((x, c) => '<td class="' + (a === 2 && c === 2 ? 'ctr' : '') + '">' + (isFinite(x) ? x.toFixed(2) : 'n/a') + '</td>').join('') + '</tr>').join('') +
@@ -191,11 +188,11 @@
     if (o.glossary) {
       pages.push('<section class="r-page">' + pageHead('Glossary &amp; method notes') + '<table class="r-kv r-gloss">' + GLOSSARY.map(g => '<tr><td>' + esc(g[0]) + '</td><td>' + esc(g[1]) + '</td></tr>').join('') + '</table>' +
         '<h3>How the forecast works</h3><ul class="r-notes">' +
-        '<li>Each line is projected with its own driver (growth, % of sales, days of sales or cost of sales, % of gross plant, tax rate, payout ratio…).</li>' +
-        '<li>Depreciation = rate × (prior gross plant + net additions). Tax is charged on profit before tax excluding non-deductible provisions.</li>' +
-        '<li>Existing debt runs off by its scheduled current portions; interest = (current + long-term + ½ prior current portion) × rate. New loans and the revolver follow the financing schedule.</li>' +
-        '<li>The balance sheet is balanced each year by a “new money need” liability (shortfall) or excess marketable securities (surplus).</li>' +
-        '<li>FCFF excludes interest and all financing flows. Equity value deducts debt, minority interest and preferred stock at the valuation date and adds cash and securities.</li>' +
+        '<li>Each line is forecast with its own driver (growth, % of revenue, days of revenue or cost of sales, % of gross PP&amp;E, tax rate, payout ratio…).</li>' +
+        '<li>Depreciation = rate × (prior gross PP&amp;E + net additions). Tax is charged on profit before tax.</li>' +
+        '<li>Existing loans are repaid by their scheduled current portions; interest = (current + long-term + ½ prior current portion) × rate. New loans, leases and the credit line follow the financing schedule.</li>' +
+        '<li>Each forecast balance sheet balances through “financing needed” (a cash shortfall) or “surplus cash invested”.</li>' +
+        '<li>FCFF excludes interest and all financing flows. Equity value deducts borrowings at the valuation date and adds cash and investments.</li>' +
         '<li>This report was generated from the model inputs; it is an analytical projection, not a guarantee of future results.</li></ul></section>');
     }
     return pages.join('');
@@ -205,14 +202,14 @@
   function renderCharts(state, res) {
     const C = root.BudgetCharts, V = res.V, all = range(0, res.N);
     const light = { s1: '#2a78d6', s2: '#eb6834', s3: '#1baf7a', neg: '#e34948' };
-    const ebitda = all.map(i => V.ebit[i] - V.depCogs[i] - V.depOpex[i] - V.goodwillImp[i] - V.otherAmort[i]);
+    const ebitda = all.map(i => V.ebit[i] - V.depOpex[i] - V.otherAmort[i]);
     const rev = document.getElementById('rcRev');
     if (rev) {
       C.groupedBars(rev, all.map(i => String(res.years[i])), [
-        { name: 'Net sales', values: all.map(i => V.sales[i]), color: light.s1 },
+        { name: 'Revenue', values: all.map(i => V.sales[i]), color: light.s1 },
         { name: 'EBITDA', values: ebitda, color: light.s2 },
-        { name: 'NPAUI', values: all.map(i => V.npaui[i]), color: light.s3 }], fmtN, res.H);
-      rev.insertAdjacentHTML('beforeend', '<div class="r-legend"><span><i style="background:' + light.s1 + '"></i>Net sales</span><span><i style="background:' + light.s2 + '"></i>EBITDA</span><span><i style="background:' + light.s3 + '"></i>NPAUI</span></div>');
+        { name: 'Net profit', values: all.map(i => V.npaui[i]), color: light.s3 }], fmtN, res.H);
+      rev.insertAdjacentHTML('beforeend', '<div class="r-legend"><span><i style="background:' + light.s1 + '"></i>Revenue</span><span><i style="background:' + light.s2 + '"></i>EBITDA</span><span><i style="background:' + light.s3 + '"></i>Net profit</span></div>');
     }
     const f = document.getElementById('rcFcff');
     if (f) C.divergingBars(f, res.dcf.rows.year.map(String), res.dcf.rows.fcff, fmtN, { pos: light.s1, neg: light.neg });

@@ -41,7 +41,7 @@
     const base = { company: st.meta.company, units: ((st.meta.currency || '') + ' ' + (st.meta.units || '')).trim(), years: yearsInfo(res), note: 'A = actual, E = forecast. Expenses and outflows are negative.' };
     switch (section) {
       case 'income_statement': return Object.assign(base, { rows: lineRows(res, ['is', 'memo']) });
-      case 'balance_sheet': return Object.assign(base, { rows: lineRows(res, ['ca', 'fa', 'nca', 'cl', 'ncl', 'grey', 'eq']).concat([{ key: 'check', label: 'Balance check (assets − liabilities & equity)', values: V.check.map(round) }]) });
+      case 'balance_sheet': return Object.assign(base, { rows: lineRows(res, ['ca', 'fa', 'nca', 'cl', 'ncl', 'eq']).concat([{ key: 'check', label: 'Balance check (assets − liabilities & equity)', values: V.check.map(round) }]) });
       case 'cash_flow': return Object.assign(base, { rows: SV.CF_ROWS.map(r => ({ key: r[0], label: r[1], values: res.cf[r[0]].map(round) })).filter(r => r.values.some(v => v && Math.abs(v) > 0.5)) });
       case 'ratios': return Object.assign(base, { groups: SV.RATIO_GROUPS.map(g => ({ group: g[0], ratios: g[1].map(r => ({ key: r[0], label: r[1], format: r[2], values: res.ratios[r[0]].map(v => (isFinite(v) ? Math.round(v * 10000) / 10000 : null)) })) })),
         covenants: res.covenants.map(c => ({ test: c.label + ' ' + c.op + ' ' + c.threshold, results: c.results })) });
@@ -52,27 +52,27 @@
       case 'assumptions': return Object.assign(base, { forecast_years: res.years.slice(res.H), note: 'Percent methods take numbers like 65 for 65%. Days methods take days. "flat" holds last year. "growth" = last year × (1 + rate).',
         drivers: res.lines.filter(l => l.kind === 'in' && l.methods).map(l => { const a = st.assume[l.key] || {}; return { line: l.key, label: l.label, method: a.method || l.def, allowed_methods: l.methods, values: (a.values || []).slice(0, res.P), last_actual: round(V[l.key][res.H - 1]), historical_average_for_method: round(SV.histAverage(res, l.key, a.method || l.def)) }; }) });
       case 'debt': return Object.assign(base, {
-        existing: (st.debt.existing || []).map((t, n) => ({ id: t.id, name: t.name, type: t.kind, rate_pct: t.rate, rate_step_pp_per_year: t.rateStep || 0, pik: !!t.pik, opening_current: t.cp0, opening_long_term: t.lt0, current_portion_schedule: t.cp, long_term_balance: res.schedules.ed.tranches[n].lt.map(round), interest: res.schedules.ed.tranches[n].interest.map(round) })),
-        new_loans: (st.debt.newDebt || []).map((t, n) => ({ id: t.id, name: t.name, rate_pct: t.rate, rate_step_pp_per_year: t.rateStep || 0, pik: !!t.pik, subordinated: !!t.sub, drawdowns: t.draw, current_portion_schedule: t.cp, long_term_balance: res.schedules.nf.tranches[n].lt.map(round), interest: res.schedules.nf.tranches[n].interest.map(round) })),
+        existing: (st.debt.existing || []).map((t, n) => ({ id: t.id, name: t.name, rate_pct: t.rate, rate_step_pp_per_year: t.rateStep || 0, pik: !!t.pik, opening_current: t.cp0, opening_long_term: t.lt0, current_portion_schedule: t.cp, long_term_balance: res.schedules.ed.tranches[n].lt.map(round), interest: res.schedules.ed.tranches[n].interest.map(round) })),
+        new_loans: (st.debt.newDebt || []).map((t, n) => ({ id: t.id, name: t.name, rate_pct: t.rate, rate_step_pp_per_year: t.rateStep || 0, pik: !!t.pik, drawdowns: t.draw, current_portion_schedule: t.cp, long_term_balance: res.schedules.nf.tranches[n].lt.map(round), interest: res.schedules.nf.tranches[n].interest.map(round) })),
         revolver: { id: 'revolver', rate_pct: (st.debt.revolver || {}).rate, rate_step_pp_per_year: (st.debt.revolver || {}).rateStep || 0, balance: (st.debt.revolver || {}).balance },
         leases: (st.debt.leases || []).map(t => ({ id: t.id, name: t.name, pv: t.pv0, rate_pct: t.rate })),
-        funding_gap_by_year: V.fundingGap.slice(res.H).map(round), excess_securities_by_year: V.excessSec.slice(res.H).map(round) });
-      case 'fixed_assets': return Object.assign(base, { additions: st.fixedAssets.additions, disposals: st.fixedAssets.disposals, gross_plant: V.grossPlant.map(round), net_ppe: V.netPPE.map(round), depreciation: V.depCogs.map((x, i) => round(-(x + V.depOpex[i]))) });
+        financing_needed_by_year: V.fundingGap.slice(res.H).map(round), surplus_cash_invested_by_year: V.excessSec.slice(res.H).map(round) });
+      case 'fixed_assets': return Object.assign(base, { additions: st.fixedAssets.additions, disposals: st.fixedAssets.disposals, gross_plant: V.grossPlant.map(round), net_ppe: V.netPPE.map(round), depreciation: V.depOpex.map(x => round(-x)) });
       case 'checks': {
         const out = [];
         res.years.forEach((y, i) => { if (Math.abs(V.check[i]) > 0.5) out.push('Balance sheet off by ' + Math.round(V.check[i]) + ' in ' + y); });
         res.years.forEach((y, i) => { if (i >= res.H && Math.abs(res.cf.reconcile[i]) > 0.5) out.push('Cash flow does not reconcile in ' + y); });
-        return Object.assign(base, { issues: out, funding_gap_by_year: V.fundingGap.slice(res.H).map(round) });
+        return Object.assign(base, { issues: out, financing_needed_by_year: V.fundingGap.slice(res.H).map(round) });
       }
       default: { // overview
         return Object.assign(base, { summary: SVReport.story(st, res).map(s => s.replace(/<[^>]+>/g, '')), key: { value_per_share: round(d.perShare), share_price: d.price, enterprise_value: round(d.ev), equity_value: round(d.bridge.equity), wacc_pct: round(d.wacc * 100),
-          sales: V.sales.map(round), ebitda_margin_pct: res.ratios.ebitdaPct.map(v => round(v * 100)), net_profit: V.npaui.map(round), new_money_need: V.fundingGap.map(round) }, pages: app().pages() });
+          revenue: V.sales.map(round), ebitda_margin_pct: res.ratios.ebitdaPct.map(v => round(v * 100)), net_profit: V.npaui.map(round), free_cash_flow: res.cf.fcf.map(round), financing_needed: V.fundingGap.map(round) }, pages: app().pages() });
       }
     }
   }
   function keyFigures() {
     const r = app().res(), d = r.dcf;
-    return { value_per_share: round(d.perShare), enterprise_value: round(d.ev), equity_value: round(d.bridge.equity), peak_new_money_need: round(Math.max.apply(null, r.V.fundingGap.slice(r.H))),
+    return { value_per_share: round(d.perShare), enterprise_value: round(d.ev), equity_value: round(d.bridge.equity), peak_financing_needed: round(Math.max.apply(null, r.V.fundingGap.slice(r.H))),
       model_balanced: !r.V.check.some(x => Math.abs(x) > 0.5) };
   }
 
@@ -81,7 +81,7 @@
   const VAL_FIELDS = { rf: 'n', beta: 'n', erp: 'n', crp: 'n', sizePrem: 'n', costDebt: 'n', taxRate: 'n', debtWeight: 'n', growth: 'n', exitMultiple: 'n', terminal: ['gordon', 'exit'], midYear: 'b', addInvestments: 'b' };
   const TOOLS = [
     { name: 'get_model_data', eager_input_streaming: true,
-      description: 'Read the current financial model. Always call this before answering questions about numbers; never guess figures. Sections: overview (summary + key figures), income_statement, balance_sheet, cash_flow, ratios (incl. covenant results), valuation (DCF), assumptions (every forecast driver with its method, allowed methods, values and historical average), debt (loans, revolver, leases, funding gap), fixed_assets, checks (balance and reconciliation problems).',
+      description: 'Read the current financial model. Always call this before answering questions about numbers; never guess figures. Sections: overview (summary + key figures), income_statement, balance_sheet, cash_flow, ratios (the KPIs, incl. loan covenant results), valuation (DCF), assumptions (every forecast driver with its method, allowed methods, values and historical average), debt (loans, credit line (id revolver), leases, financing needed), fixed_assets, checks (balance and reconciliation problems).',
       input_schema: { type: 'object', properties: { section: { type: 'string', enum: SECTIONS } }, required: ['section'], additionalProperties: false } },
     { name: 'update_assumptions', eager_input_streaming: true,
       description: 'Change forecast drivers. Each change names a line key (from get_model_data assumptions), optionally a new method (must be one of that line\'s allowed_methods), and either `values` (one number per forecast year, first year first) or `value` (same number for every year). Percent methods take numbers like 12 for 12%. Changes apply immediately; the user can undo them. Only change what the user asked for.',
@@ -90,10 +90,10 @@
       description: 'Change DCF inputs. Percent fields are numbers like 21 for 21%: rf (risk-free), erp (equity risk premium), crp (country premium), sizePrem, costDebt (pre-tax), taxRate, debtWeight (target debt/capital), growth (perpetual growth). beta and exitMultiple are plain numbers. terminal is "gordon" or "exit". midYear and addInvestments are booleans.',
       input_schema: { type: 'object', properties: { rf: { type: 'number' }, beta: { type: 'number' }, erp: { type: 'number' }, crp: { type: 'number' }, sizePrem: { type: 'number' }, costDebt: { type: 'number' }, taxRate: { type: 'number' }, debtWeight: { type: 'number' }, growth: { type: 'number' }, exitMultiple: { type: 'number' }, terminal: { type: 'string', enum: ['gordon', 'exit'] }, midYear: { type: 'boolean' }, addInvestments: { type: 'boolean' } }, additionalProperties: false } },
     { name: 'update_loan_terms', eager_input_streaming: true,
-      description: 'Change the interest terms of one loan (id from get_model_data debt; the revolver has id "revolver"): rate (% a year), rate_step (percentage points added each year, e.g. 0.5), pik (true = interest is added to the principal instead of paid in cash; not for the revolver).',
+      description: 'Change the interest terms of one loan (id from get_model_data debt; the credit line has id "revolver"): rate (% a year), rate_step (percentage points added each year, e.g. 0.5), pik (true = interest is added to the principal instead of paid in cash; not for the credit line).',
       input_schema: { type: 'object', properties: { loan_id: { type: 'string' }, rate: { type: 'number' }, rate_step: { type: 'number' }, pik: { type: 'boolean' } }, required: ['loan_id'], additionalProperties: false } },
     { name: 'open_page', eager_input_streaming: true,
-      description: 'Show a page of the app to the user: dashboard (overview), spread (company & history), assume (forecast assumptions), segments, fixed (capex), debt, statements, ratios, valuation.',
+      description: 'Show a page of the app to the user: dashboard (overview), spread (company & actuals), assume (forecast assumptions), segments (revenue by product), fixed (capex), debt (loans & financing), statements, ratios (KPIs), valuation.',
       input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation'] } }, required: ['page'], additionalProperties: false } }
   ];
 
@@ -167,9 +167,9 @@
 
   function systemPrompt() {
     return [
-      'You are the built-in assistant of "Spreads & Valuation", a desktop financial-modeling app used by credit and valuation analysts.',
-      'The app holds one company model: up to 10 historical years (A) and up to 15 forecast years (E) of income statement, balance sheet and a bank-format cash flow (NOPAT → COPAT → cash after operations → before financing → net cash flow), a fact sheet of ratios with covenant tests, debt schedules (existing loans, leases, a revolver, new loans, optional PIK interest and yearly rate steps), and a DCF valuation (FCFF discounted at WACC, Gordon-growth or exit-multiple terminal value).',
-      'Forecast lines are driven by methods such as growth %, % of sales, days of sales/COGS, % of gross plant, tax rate, payout ratio, hold last year, or a fixed amount. Each forecast year balances through a "new money need" liability (shortfall) or excess marketable securities (surplus).',
+      'You are the built-in assistant of "Spreads & Valuation", a financial-modeling app used by company finance teams, small business owners and financial analysts.',
+      'The app holds one company model: up to 10 actual years (A) and up to 15 forecast years (E) of income statement, balance sheet and a standard indirect cash flow statement (operating, investing and financing activities, plus free cash flow), about 20 KPIs (growth, margins, working-capital days and cash conversion cycle, liquidity, leverage, returns) with optional loan covenant tests, loan schedules (existing loans, leases, a credit line, new loans, optional PIK interest and yearly rate steps), and a DCF valuation (FCFF discounted at WACC, Gordon-growth or exit-multiple terminal value).',
+      'Forecast lines are driven by methods such as growth %, % of revenue, days of revenue/cost of sales, % of gross PP&E, tax rate, payout ratio, hold last year, or a fixed amount. Each forecast year balances through "financing needed" (a cash shortfall, shown as a liability) or "surplus cash invested" (an asset).',
       'How to work:',
       '- Use get_model_data to look up figures before you discuss them. Never invent or estimate numbers the tools can give you.',
       '- When the user asks you to change something, make exactly that change with the update tools, then report what changed in the key figures (the tool result includes before/after). Changes apply immediately and the user can undo them from the chat.',
