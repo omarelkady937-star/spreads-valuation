@@ -560,7 +560,10 @@
     const v = Object.assign({}, state.valuation || {}, override || {});
     const { H, P, V: S, cf } = res;
     const w = wacc(v);
-    const r = v.waccOverride !== undefined && v.waccOverride !== '' && v.waccOverride !== null ? num(v.waccOverride) / 100 : w.wacc;
+    // Simple mode (small companies): one required return replaces the WACC build-up, and value is for the whole business, not per share
+    const simple = !!(state.meta && state.meta.mode === 'simple');
+    const set = x => x !== undefined && x !== '' && x !== null;
+    const r = set(v.waccOverride) ? num(v.waccOverride) / 100 : simple && set(v.simpleRate) ? num(v.simpleRate) / 100 : w.wacc;
     const t = num(v.taxRate) / 100, g = num(v.growth) / 100, mid = !!v.midYear;
     const rows = { year: [], ebit: [], taxOnEbit: [], nopat: [], da: [], capex: [], chgWC: [], fcff: [], factor: [], pv: [], ebitda: [] };
     for (let k = 0; k < P; k++) {
@@ -593,12 +596,12 @@
     const invest = v.addInvestments ? S.investments[b] : 0;
     const equity = ev - debt + cash + invest;
     const shares = S.shares[b], price = S.stockPrice[b];
-    const perShare = div(equity, shares);
+    const perShare = simple ? NaN : div(equity, shares);
     return {
       wacc: r, waccBuild: w, g, terminal: v.terminal === 'exit' ? 'exit' : 'gordon', exitMultiple: num(v.exitMultiple), midYear: mid,
       rows, tv, pvTV, sumPV, ev, tvShare: div(pvTV, ev), impliedMultiple, impliedGrowth,
       bridge: { debt, cash, minority: 0, pref: 0, invest, equity }, shares, price, perShare, upside: div(perShare, price) - 1,
-      valuationYear: res.years[b]
+      valuationYear: res.years[b], simple
     };
   }
 
@@ -609,11 +612,12 @@
     return {
       wacc: waccSteps.map(d => base.wacc + d / 100),
       term: termSteps.map(d => (exit ? base.exitMultiple + d : base.g + d / 100)),
-      exit,
+      exit, metric: base.simple ? 'equity' : 'perShare',
       grid: waccSteps.map(dw => termSteps.map(dt => {
         const o = { waccOverride: (base.wacc * 100 + dw) };
         if (exit) o.exitMultiple = base.exitMultiple + dt; else o.growth = base.g * 100 + dt;
-        return dcf(state, res, o).perShare;
+        const x = dcf(state, res, o);
+        return base.simple ? x.bridge.equity : x.perShare;
       }))
     };
   }

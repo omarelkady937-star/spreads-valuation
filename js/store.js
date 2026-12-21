@@ -102,6 +102,7 @@
   function blank() {
     const s = baseState(5, 10, new Date().getFullYear() - 5);
     s.meta.company = L('New company', 'شركة جديدة');
+    s.meta.mode = 'simple'; // new models start in Simple mode (small companies); Full mode is one click away
     return s;
   }
 

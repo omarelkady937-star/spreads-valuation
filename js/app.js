@@ -102,6 +102,20 @@
   const allIdx = () => range(0, res.N);
   const card = (title, body, extra, hint) => '<article class="card"><header class="card-h"><h2>' + title + '</h2>' + (extra || '') + (hint ? '<p class="hint">' + hint + '</p>' : '') + '</header>' + body + '</article>';
   const unitsTxt = () => ((state.meta.currency || '') + ' ' + (state.meta.units || '')).trim();
+  // Simple mode: for small companies and quick analysis. Hides lines and inputs that mainly matter for large or listed companies
+  // (they still show when they hold a number, and nothing is deleted). Full mode shows everything.
+  const simple = () => state.meta.mode === 'simple';
+  const SIMPLE_HIDE = new Set(['rnd', 'otherAmort', 'intIncome', 'gainSale', 'otherAdj', 'stockPrice', 'shares', 'mktSec', 'advPay', 'investments',
+    'otherIntang', 'accumAmort', 'netIntang', 'cip', 'taxPayable', 'downPay', 'otherNCL', 'apic']);
+  const hasHist = key => histIdx().some(i => Math.abs(num(res.V[key] ? res.V[key][i] : 0)) > 0.5);
+  const hasAssume = key => ((state.assume[key] || {}).values || []).some(v => v !== '' && v != null && +v !== 0);
+  /** In Simple mode a large-company line is hidden unless it already holds a number. */
+  const simpleHidden = key => simple() && SIMPLE_HIDE.has(key) && !hasHist(key) && !hasAssume(key);
+  function modeSwitch() {
+    const b = (k, t, tip) => '<button data-mode="' + k + '" aria-pressed="' + ((state.meta.mode || 'full') === k) + '" title="' + esc(tip) + '">' + t + '</button>';
+    return '<div class="seg mode-seg">' + b('simple', L('Simple', 'مبسط'), L('Small companies and quick analysis: fewer lines, one required return, value of the whole business', 'للشركات الصغيرة والتحليل السريع: بنود أقل، عائد مطلوب واحد، قيمة الشركة ككل')) +
+      b('full', L('Full', 'كامل'), L('Analysts and larger companies: every line, WACC build-up, leases, covenants, value per share', 'للمحللين والشركات الأكبر: كل البنود، بناء WACC، الإيجارات، التعهدات، القيمة للسهم')) + '</div>';
+  }
 
   // ------------------------------------------------------------ summary bar, sidebar status
   const tileHtml = (t, cls) => '<div class="' + cls + '"><div class="k">' + esc(t[0]) + '</div><div class="v">' + t[1] + '</div><div class="s ' + t[3] + '">' + esc(t[2]) + '</div></div>';
@@ -158,6 +172,7 @@
     const gap = V.fundingGap[i] > 0.5;
     const g = R.salesGrowth[i];
     return [
+      simple() ? { k: L('Business value', 'قيمة الشركة'), v: fmtN(d.bridge.equity), s: L('equity value at ' + d.valuationYear, 'قيمة حقوق الملكية في ' + d.valuationYear) } :
       { k: 'Value per share', v: perShare(d.perShare), s: isFinite(d.upside) ? (d.upside >= 0 ? '▲ ' : '▼ ') + pct1(Math.abs(d.upside)) + ' vs price' : 'add share price & shares', cls: isFinite(d.upside) ? (d.upside >= 0 ? 'good' : 'bad') : '' },
       { k: 'Revenue ' + yl(i), v: fmtN(V.sales[i]), s: isFinite(g) ? (g >= 0 ? '+' : '') + pct1(g) + ' growth' : 'first year', spark: S(V.sales, H) },
       { k: 'EBITDA margin', v: pct1(R.ebitdaPct[i]), s: fmtN(ebitda[i]) + ' EBITDA', spark: S(R.ebitdaPct, H) },
@@ -194,9 +209,10 @@
     res.covenants.forEach(c => { for (let i = H; i < N; i++) if (c.results[i] !== null) { covTot++; if (c.results[i]) covPass++; } });
     const peakGap = Math.max.apply(null, V.fundingGap.slice(H));
     const tiles = [
+      simple() ? [L('Business value (equity)', 'قيمة الشركة (حقوق الملكية)'), fmtN(d.bridge.equity), L('enterprise value − net debt', 'قيمة المنشأة − صافي الدين'), ''] :
       ['Equity value / share', perShare(d.perShare), isFinite(d.upside) ? (d.upside >= 0 ? '▲ ' : '▼ ') + pct1(Math.abs(d.upside)) + ' vs price ' + (isFinite(d.price) ? d.price.toFixed(2) : 'n/a') : 'add share price & shares', isFinite(d.upside) ? (d.upside >= 0 ? 'good' : 'bad') : ''],
       ['Enterprise value', fmtN(d.ev), 'terminal value ' + pct1(d.tvShare) + ' of EV', ''],
-      ['WACC', pct1(d.wacc), 'Ke ' + pct1(d.waccBuild.ke) + ' · Kd after tax ' + pct1(d.waccBuild.kdAfterTax), ''],
+      simple() ? [L('Required return', 'العائد المطلوب'), pct1(d.wacc), L('discount rate used', 'معدل الخصم المستخدم'), ''] : ['WACC', pct1(d.wacc), 'Ke ' + pct1(d.waccBuild.ke) + ' · Kd after tax ' + pct1(d.waccBuild.kdAfterTax), ''],
       ['Revenue CAGR (projected)', pct1(cagr), res.years[H - 1] + '–' + res.years[N - 1], ''],
       ['EBITDA margin ' + res.years[N - 1], pct1(ebitdaM[N - 1]), 'last actual ' + pct1(ebitdaM[H - 1]), ''],
       ['Peak financing needed', fmtN(peakGap), peakGap > 0 ? 'cash shortfall to finance' : 'no cash shortfall', peakGap > 0 ? 'bad' : 'good'],
@@ -213,10 +229,11 @@
     const val = kv([
       ['PV of projected FCFF', fmtN(d.sumPV)], ['PV of terminal value', fmtN(d.pvTV)], ['Enterprise value', fmtN(d.ev), 1],
       ['− Borrowings (' + d.valuationYear + ')', fmtN(-b.debt)], ['+ Cash & short-term investments', fmtN(b.cash)],
-      ['+ Long-term investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 1],
+      ['+ Long-term investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 1]
+    ].concat(simple() ? [] : [
       ['Shares outstanding', fmtN(d.shares)], ['Value per share', perShare(d.perShare), 1], ['Share price (' + d.valuationYear + ')', isFinite(d.price) ? d.price.toFixed(2) : 'n/a'],
       ['Upside / (downside)', pct1(d.upside)]
-    ]);
+    ]));
     const V = res.V;
     const checks = [];
     const co = (kind, icon, html) => '<div class="callout ' + kind + '"><b class="i">' + icon + '</b><div>' + html + '</div></div>';
@@ -297,11 +314,13 @@
       field('Currency', 'meta.currency', m.currency, { text: 1 }) + field('Units', 'meta.units', m.units, { text: 1 }) +
       field(L('Industry', 'النشاط'), 'meta.industry', m.industry || '', { options: SVRisks.INDUSTRIES() }) + field(L('Company size', 'حجم الشركة'), 'meta.size', m.size || 'auto', { options: SVRisks.SIZES() }) + '</div>';
     const hi = histIdx();
-    const used = l => l.kind === 'calc' || l.custom || KEY_HIST.has(l.key) || (l.key === 'reOpening') || hi.some(i => Math.abs(num(getP('hist.' + l.key, i))) > 0);
+    const used = l => simpleHidden(l.key) ? false : l.kind === 'calc' || l.custom || KEY_HIST.has(l.key) || (l.key === 'reOpening') || hi.some(i => Math.abs(num(getP('hist.' + l.key, i))) > 0);
     let rows = '', hidden = 0;
     Object.keys(SECTIONS).forEach(sec => {
+      const secL = lines().filter(l => l.st === sec && l.key !== 'excessSec' && l.key !== 'fundingGap');
+      if (!showAllLines && !secL.some(used)) { hidden += secL.length; return; } // e.g. share data in Simple mode
       rows += '<tr class="section"><td colspan="' + (hi.length + 1) + '"><span class="sec-t">' + SECTIONS[sec] + '</span>' + addLineButtons(sec) + '</td></tr>';
-      lines().filter(l => l.st === sec && l.key !== 'excessSec' && l.key !== 'fundingGap').forEach(l => {
+      secL.forEach(l => {
         if (!showAllLines && !used(l)) { hidden++; return; }
         const cls = l.check ? 'check' : l.grand ? 'grand' : l.total ? 'total' : l.sub ? 'sub' : l.kind === 'calc' ? 'calc' : '';
         const label = l.custom
@@ -324,7 +343,8 @@
       ? '<div class="callout bad"><b class="i">✕</b><div>' + L('The balance sheet does not balance in ' + bad.map(i => res.years[i]).join(', ') + ' (difference shown in the last row). Check the entries or use “Other changes in retained earnings”.',
         'الميزانية غير متوازنة في ' + bad.map(i => res.years[i]).join('، ') + ' (الفرق ظاهر في الصف الأخير). راجع القيود أو استخدم «تغيرات أخرى في الأرباح المحتجزة».') + '</div></div>'
       : '<div class="callout ok"><b class="i">✓</b><div>All actual-year balance sheets balance.</div></div>';
-    return card('Company settings', settings, '', 'How many years of history and forecast to show, and the currency and units you type amounts in.') +
+    return card('Company settings', settings, modeSwitch(), L('How many years of history and forecast to show, and the currency and units you type amounts in. Simple mode is for small companies and quick analysis; Full mode is for analysts and larger companies.',
+      'عدد سنوات الفعلي والتوقعات، والعملة والوحدات التي تكتب بها المبالغ. الوضع المبسط للشركات الصغيرة والتحليل السريع؛ والوضع الكامل للمحللين والشركات الأكبر.')) +
       card('Actual financial statements', status + '<div style="height:10px"></div><div class="table-wrap tall"><table class="fin" id="spreadTable">' + yearHead('Line item (' + unitsTxt() + ')', hi) + '<tbody>' + rows + '</tbody></table></div>', toggle,
         'Type amounts as reported, all as positive numbers. Costs, depreciation and dividends are subtracted automatically; only lines marked ± take a sign. Press Enter to move down. Grey rows are calculated.');
   }
@@ -357,7 +377,7 @@
   function unitOf(m) { return PCT_METHODS[m] ? '%' : m.indexOf('days') === 0 ? 'days' : unitsTxt(); }
   function tabAssumeSimple() {
     const H = res.H, first = res.H;
-    const cards = KEY_DRIVERS.map(([key, title, help]) => {
+    const cards = KEY_DRIVERS.filter(x => !simpleHidden(x[0])).map(([key, title, help]) => {
       const l = by()[key], a = state.assume[key] || {}, m = a.method || l.def;
       const hasHist = histIdx().some(i => Math.abs(res.V[key][i]) > 0.5);
       const vals = (a.values || []).slice(0, res.P);
@@ -384,7 +404,7 @@
     const pi = projIdx();
     let rows = '';
     Object.keys(SECTIONS).forEach(sec => {
-      const secLines = lines().filter(l => l.st === sec && l.kind === 'in' && l.methods);
+      const secLines = lines().filter(l => l.st === sec && l.kind === 'in' && l.methods && !simpleHidden(l.key));
       if (!secLines.length) return;
       rows += '<tr class="section"><td colspan="' + (pi.length + 4) + '">' + SECTIONS[sec] + '</td></tr>';
       secLines.forEach(l => {
@@ -449,11 +469,13 @@
     const outRow = (lbl, arr, cls) => '<tr class="' + (cls || 'calc') + '"><td>' + lbl + '</td>' + pi.map((i, k) => '<td' + numCls(arr[k]) + '>' + fmtN(arr[k]) + '</td>').join('') + '</tr>';
     const sec = t => '<tr class="section"><td colspan="' + (pi.length + 1) + '">' + t + '</td></tr>';
     const disp3 = (lbl, k) => inRow(lbl + ' — proceeds', 'fixedAssets.disposals.' + k + '.proceeds') + inRow(lbl + ' — gross book value', 'fixedAssets.disposals.' + k + '.gbv') + (k === 'land' ? '' : inRow(lbl + ' — accumulated depreciation', 'fixedAssets.disposals.' + k + '.accDep'));
+    const anySold = fa.proceeds.some(x => x) || fa.bvDisposed.some(x => x);
+    const lite = simple() && !anySold; // Simple mode: purchases only, no asset sales
     const body = sec('Additions (capex)') + inRow('Land', 'fixedAssets.additions.land') + inRow('Building &amp; improvement', 'fixedAssets.additions.building') +
-      inRow('Machinery &amp; equipment', 'fixedAssets.additions.machinery') + inRow('Other / CIP', 'fixedAssets.additions.cip') + outRow('Gross additions', fa.grossAdditions, 'total') +
-      sec('Disposals (assets sold)') + disp3('Land', 'land') + disp3('Building', 'building') + disp3('Machinery', 'machinery') + disp3('Other', 'other') +
+      inRow('Machinery &amp; equipment', 'fixedAssets.additions.machinery') + (lite && !fa.addCip.some(x => x) ? '' : inRow('Other / CIP', 'fixedAssets.additions.cip')) + outRow('Gross additions', fa.grossAdditions, 'total') +
+      (lite ? '' : sec('Disposals (assets sold)') + disp3('Land', 'land') + disp3('Building', 'building') + disp3('Machinery', 'machinery') + disp3('Other', 'other') +
       sec('PP&amp;E summary') + outRow('Book value of disposals', fa.bvDisposed) + outRow('Net book additions', fa.netBookAdditions) + outRow('Disposal proceeds', fa.proceeds) +
-      outRow('Acc. depreciation of disposals', fa.accDepDisposed) + outRow('Gain / (loss) on disposals', fa.gain, 'total') + outRow('Net capex (additions − proceeds)', fa.netPlantExp, 'total') +
+      outRow('Acc. depreciation of disposals', fa.accDepDisposed) + outRow('Gain / (loss) on disposals', fa.gain, 'total') + outRow('Net capex (additions − proceeds)', fa.netPlantExp, 'total')) +
       sec('Resulting balance sheet') + ['land', 'building', 'machinery', 'cip', 'grossPlant', 'accumDep', 'netPPE'].map(k => outRow(by()[k].label, pi.map(i => V[k][i]), by()[k].total || by()[k].sub ? 'total' : 'calc')).join('') +
       outRow('Depreciation charge', pi.map(i => -V.depOpex[i]));
     return card('Capital expenditure (capex)', '<div class="table-wrap tall"><table class="fin">' + yearHead('(' + unitsTxt() + ')', pi) + '<tbody>' + body + '</tbody></table></div>', '',
@@ -471,8 +493,8 @@
       outRow('Finance costs (interest)', pi.map(i => -V.interest[i])) + '</tbody></table></div>';
 
     const rateRow = arr => '<tr class="rate-row"><td>Interest rate this year</td>' + pi.map((i, k) => '<td>' + pct1(arr[k]) + '</td>').join('') + '</tr>';
-    const rateFields = (p, t) => field('Rate %', p + '.rate', t.rate) + field('Rate change per year (pp)', p + '.rateStep', t.rateStep) +
-      field('Add interest to principal (PIK)', p + '.pik', t.pik, { type: 'check' });
+    const rateFields = (p, t) => field('Rate %', p + '.rate', t.rate) + (simple() && !num(t.rateStep) && !t.pik ? '' : field('Rate change per year (pp)', p + '.rateStep', t.rateStep) +
+      field('Add interest to principal (PIK)', p + '.pik', t.pik, { type: 'check' }));
     const pikRow = r => (r.pik.some(x => x > 0.5) ? outRow('of which added to principal (not paid in cash)', r.pik) : '');
     const ex = (state.debt.existing || []).map((t, n) => {
       const r = sch.ed.tranches[n], p = 'debt.existing.#' + t.id;
@@ -513,7 +535,7 @@
       card('Existing loans', recon + (ex || '<p class="empty">No existing loans. Forecast borrowings are zero until you add one.</p>'),
         '<button class="small" data-cmd="tranchesFromSpread">Create from last year’s balances</button><button class="small" data-add="debt.existing">+ Add loan</button>',
         'Long-term balance falls by each year’s current portion; the current portion is repaid the following year. Interest = (current portion + long-term + ½ prior current portion) × rate.') +
-      card('Leases (IFRS 16)', lsB || '<p class="empty">No leases.</p>', '<button class="small" data-add="debt.leases">+ Add lease</button>', 'Interest = opening lease liability × rate; principal = payment − interest − service costs.') +
+      (simple() && !lsB ? '' : card('Leases (IFRS 16)', lsB || '<p class="empty">No leases.</p>', '<button class="small" data-add="debt.leases">+ Add lease</button>', 'Interest = opening lease liability × rate; principal = payment − interest − service costs.')) +
       card('Credit line (overdraft / revolver)', revolver) +
       card('New loans', nd || '<p class="empty">No new loans.</p>', '<button class="small" data-add="debt.newDebt">+ Add loan</button>', 'Drawdowns add to the long-term balance; the current portion is reclassified each year and repaid the next.');
   }
@@ -571,15 +593,16 @@
     const covRes = res.covenants.length ? '<div class="table-wrap"><table class="fin">' + yearHead('Covenant tests', idx) + '<tbody>' + res.covenants.map(c =>
       '<tr><td>' + esc(c.label) + ' ' + c.op + ' ' + fmtR(c.threshold, c.fmt) + '</td>' + idx.map(i => '<td' + hcls(i) + '>' + (c.results[i] === null ? '–' :
         '<span class="' + (c.results[i] ? 'pass-b' : 'fail-b') + '" title="' + fmtR(c.values[i], c.fmt) + '">' + (c.results[i] ? '✓ PASSED' : '✕ FAILED') + '</span>') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '';
-    const groups = RATIO_GROUPS.map(g => '<tr class="section"><td colspan="' + (idx.length + 1) + '">' + g[0] + '</td></tr>' + g[1].map(r =>
+    const groups = RATIO_GROUPS.map(g => '<tr class="section"><td colspan="' + (idx.length + 1) + '">' + g[0] + '</td></tr>' + g[1].filter(r => !(simple() && (r[0] === 'eps' || r[0] === 'roce'))).map(r =>
       '<tr><td>' + esc(r[1]) + '</td>' + idx.map(i => '<td' + hcls(i) + '>' + fmtR(res.ratios[r[0]][i], r[2]) + '</td>').join('') + '</tr>').join('')).join('');
     return card('Key performance indicators', '<div class="table-wrap tall"><table class="fin">' + yearHead('KPI', idx) + '<tbody>' + groups + '</tbody></table></div>') +
-      card('Loan covenants (optional)', (covRows ? covEditor : '<p class="empty">No covenants. Add one if a lender sets minimum or maximum ratios.</p>') + covRes, '<button class="small" data-add="covenants">+ Add covenant</button>',
-      'Pick any KPI, a minimum or maximum, and the threshold (percentages as numbers, e.g. 30 for 30%). Results are shown for every year.');
+      (simple() && !covRows ? '' : card('Loan covenants (optional)', (covRows ? covEditor : '<p class="empty">No covenants. Add one if a lender sets minimum or maximum ratios.</p>') + covRes, '<button class="small" data-add="covenants">+ Add covenant</button>',
+      'Pick any KPI, a minimum or maximum, and the threshold (percentages as numbers, e.g. 30 for 30%). Results are shown for every year.'));
   }
 
   // ------------------------------------------------------------ VALUATION
   function tabValuation() {
+    if (simple()) return tabValuationSimple();
     const v = state.valuation, d = res.dcf, w = d.waccBuild, b = d.bridge;
     const inputs = '<div class="fields">' +
       field('Risk-free rate %', 'valuation.rf', v.rf) + field('Equity beta', 'valuation.beta', v.beta) + field('Equity risk premium %', 'valuation.erp', v.erp) +
@@ -620,6 +643,32 @@
       '<div class="grid-2">' + card('Enterprise to equity value', bridge) + card('Value per share sensitivity', sensT, '', 'Shading shows the change against the centre cell (current inputs).') + '</div>';
   }
 
+  /** Simple-mode valuation: one required return, value of the whole business (no shares, beta or premiums). */
+  function tabValuationSimple() {
+    const v = state.valuation, d = res.dcf, b = d.bridge, r = d.rows, ks = r.year.map((_, k) => k);
+    const auto = SV.wacc(v).wacc;
+    const inputs = '<div class="fields">' +
+      '<label class="field">' + L('Required return % a year', 'العائد المطلوب % سنويًا') + '<input data-p="valuation.simpleRate" data-t="n" inputmode="decimal" value="' + esc(disp(v.simpleRate)) + '" placeholder="' + esc(L('e.g. ', 'مثال: ') + (auto * 100).toFixed(1)) + '"></label>' +
+      field(L('Terminal value method', 'طريقة القيمة النهائية'), 'valuation.terminal', v.terminal, { options: [['gordon', L('Grows for ever at a steady rate', 'نمو ثابت إلى الأبد')], ['exit', L('Sold at a multiple of EBITDA', 'بيع بمضاعف EBITDA')]] }) +
+      (v.terminal === 'exit' ? field(L('Exit EV/EBITDA (x)', 'مضاعف الخروج EV/EBITDA'), 'valuation.exitMultiple', v.exitMultiple) : field(L('Long-term growth %', 'النمو طويل الأجل %'), 'valuation.growth', v.growth)) +
+      field(L('Tax rate %', 'نسبة الضريبة %'), 'valuation.taxRate', v.taxRate) + '</div>';
+    const row = (lbl, arr, cls, f) => '<tr class="' + (cls || '') + '"><td>' + lbl + '</td>' + ks.map(k => '<td' + numCls(arr[k]) + '>' + (f ? f(arr[k]) : fmtN(arr[k])) + '</td>').join('') + '</tr>';
+    const fcffT = '<div class="table-wrap"><table class="fin"><thead><tr><th>(' + esc(unitsTxt()) + ')</th>' + r.year.map(y => '<th>' + y + 'E</th>').join('') + '</tr></thead><tbody>' +
+      row('Operating profit (EBIT)', r.ebit) + row('− Tax on EBIT', r.taxOnEbit) + row('+ Depreciation & amortization', r.da) + row('+ Capex & intangibles (net)', r.capex) +
+      row('+ Change in working capital', r.chgWC) + row('Free cash flow to firm', r.fcff, 'total') + row('Present value', r.pv, 'total') + '</tbody></table></div>';
+    const kv = rows => '<div class="kv">' + rows.map(x => '<span' + (x[2] ? ' class="t"' : '') + '>' + x[0] + '</span><span' + (x[2] ? ' class="t"' : '') + '>' + x[1] + '</span>').join('') + '</div>';
+    const bridge = kv([['Sum of PV of FCFF', fmtN(d.sumPV)], ['PV of terminal value', fmtN(d.pvTV)], ['Enterprise value', fmtN(d.ev), 1], ['− Borrowings', fmtN(-b.debt)],
+      ['+ Cash & short-term investments', fmtN(b.cash)], ['+ Long-term investments', fmtN(b.invest)], [L('Business value (equity)', 'قيمة الشركة (حقوق الملكية)'), fmtN(b.equity), 1]]);
+    const exit = d.terminal === 'exit';
+    const sens = SV.dcfSensitivity(state, res, [-2, -1, 0, 1, 2], exit ? [-2, -1, 0, 1, 2] : [-1, -0.5, 0, 0.5, 1]);
+    const sensT = '<div class="table-wrap"><table class="fin sens"><thead><tr><th>' + L('Return ↓ / ', 'العائد ↓ / ') + (exit ? L('exit multiple', 'مضاعف الخروج') : L('growth', 'النمو')) + ' →</th>' +
+      sens.term.map(t => '<th>' + (exit ? t.toFixed(1) + 'x' : pct1(t)) + '</th>').join('') + '</tr></thead><tbody>' +
+      sens.grid.map((rw, a) => '<tr><th>' + pct1(sens.wacc[a]) + '</th>' + rw.map((x, c) => '<td' + (a === 2 && c === 2 ? ' class="center"' : '') + '>' + fmtN(x) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+    return card(L('Required return', 'العائد المطلوب'), inputs, '', L('The yearly return an owner or buyer wants for the risk of this business. It is usually well above the bank deposit rate. Empty = the WACC from Full mode (' + pct1(auto) + '). Value date: end of ' + d.valuationYear + '.',
+        'العائد السنوي الذي يطلبه المالك أو المشتري مقابل مخاطر هذه الشركة، وعادةً ما يكون أعلى بكثير من سعر فائدة الودائع. إذا تُرك فارغًا يُستخدم WACC من الوضع الكامل (' + pct1(auto) + '). تاريخ التقييم: نهاية ' + d.valuationYear + '.')) +
+      card('Free cash flow to firm', fcffT, '', L('Cash the business generates after tax and investment, before loans. Each year is discounted at the required return.', 'النقد الذي تولده الشركة بعد الضريبة والاستثمار وقبل القروض. يُخصم كل عام بالعائد المطلوب.')) +
+      '<div class="grid-2">' + card(L('What the business is worth', 'كم تساوي الشركة'), bridge) + card(L('Business value sensitivity', 'حساسية قيمة الشركة'), sensT, '', L('Business value for other required returns and growth rates. The centre cell is your current inputs.', 'قيمة الشركة عند معدلات عائد ونمو أخرى. الخلية الوسطى هي مدخلاتك الحالية.')) + '</div>';
+  }
 
   // ------------------------------------------------------------ RISKS (js/risks.js finds them; the user plans the response)
   let showHiddenRisks = false;
@@ -861,6 +910,7 @@
     if (menu && menu.open && !e.target.closest('summary')) menu.open = false;
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.tab) { tab = b.dataset.tab; try { localStorage.setItem('sv:tab', tab); } catch (x) { /* ignore */ } renderTab(); window.scrollTo(0, 0); return; }
+    if (b.dataset.mode) { state.meta.mode = b.dataset.mode; showAllLines = false; changed(true); return; }
     if (b.dataset.amode) { assumeMode = b.dataset.amode; try { localStorage.setItem('sv:assumeMode', assumeMode); } catch (x) { /* ignore */ } renderTab(); return; }
     if (b.dataset.close) { closeDialog(); return; }
     if (b.dataset.stmt) { stmt = b.dataset.stmt; renderTab(); return; }
@@ -1005,6 +1055,8 @@
     ['Cash flow statement', 'statement', () => { stmt = 'cf'; go('statements'); }, 'cash flow statement fcf free'],
     ['KPIs', 'page', () => go('ratios'), 'ratios kpi margins covenants liquidity leverage'],
     ['Valuation', 'page', () => go('valuation'), 'dcf wacc value per share valuation'],
+    ['Simple mode (small companies)', 'command', () => { state.meta.mode = 'simple'; changed(true); }, 'simple small company sme easy basic mode مبسط'],
+    ['Full mode (analysts)', 'command', () => { state.meta.mode = 'full'; changed(true); }, 'full analyst advanced detailed listed mode كامل'],
     ['Risks', 'page', () => go('risks'), 'risk risks register hedge transfer avoid insurance مخاطر تحوط تأمين'],
     ['Create PDF report', 'command', () => openReportDialog(), 'pdf report print'],
     ['Export data to Excel (CSV)', 'command', () => exportCsv(), 'excel csv export'],

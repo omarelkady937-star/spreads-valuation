@@ -417,3 +417,6 @@ html[dir="rtl"] .driver .di input { direction: ltr; }
 .rk-box textarea::placeholder { color: var(--muted); font-style: italic; }
 .rk-a { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
 @media (max-width: 760px) { .rk-r { grid-template-columns: 1fr; } .rk-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rk-src { margin-inline-start: 0; width: 100%; } }
+
+/* Simple / Full mode switch (Company settings) */
+.mode-seg button { min-width: 64px; }

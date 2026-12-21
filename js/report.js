@@ -117,9 +117,9 @@
 
     if (o.summary) {
       const tiles = [
-        ['Value per share', isFinite(d.perShare) ? cur + ' ' + d.perShare.toFixed(2) : 'n/a', isFinite(d.upside) ? (d.upside >= 0 ? '+' : '') + pct(d.upside) + ' vs price ' + d.price.toFixed(2) : ''],
-        ['Equity value', fmtN(d.bridge.equity), units],
-        ['Enterprise value', fmtN(d.ev), 'WACC ' + pct(d.wacc)],
+        d.simple ? [L('Business value (equity)', 'قيمة الشركة (حقوق الملكية)'), fmtN(d.bridge.equity), units] : ['Value per share', isFinite(d.perShare) ? cur + ' ' + d.perShare.toFixed(2) : 'n/a', isFinite(d.upside) ? (d.upside >= 0 ? '+' : '') + pct(d.upside) + ' vs price ' + d.price.toFixed(2) : ''],
+        d.simple ? [L('Net debt / (cash)', 'صافي الدين / (النقدية)'), fmtN(d.bridge.debt - d.bridge.cash), units] : ['Equity value', fmtN(d.bridge.equity), units],
+        ['Enterprise value', fmtN(d.ev), (d.simple ? L('required return ', 'العائد المطلوب ') : 'WACC ') + pct(d.wacc)],
         ['Revenue ' + res.years[N - 1], fmtN(V.sales[N - 1]), 'CAGR ' + pct(Math.pow(V.sales[N - 1] / V.sales[H - 1], 1 / res.P) - 1)],
         ['EBITDA margin ' + res.years[N - 1], pct(res.ratios.ebitdaPct[N - 1]), 'last actual ' + pct(res.ratios.ebitdaPct[H - 1])],
         ['Peak financing needed', fmtN(Math.max.apply(null, V.fundingGap.slice(H))), 'cash shortfall to fund']
@@ -195,14 +195,14 @@
         '<table class="r-tbl r-small"><thead><tr><th>' + esc(units) + '</th>' + r.year.map(y => '<th>' + y + 'E</th>').join('') + '</tr></thead><tbody>' +
         vrow('EBIT (operating profit)', r.ebit) + vrow('− Tax on EBIT', r.taxOnEbit) + vrow('+ Depreciation & amortization', r.da) + vrow('+ Net capital expenditure', r.capex) + vrow('+ Change in working capital', r.chgWC) +
         vrow('Free cash flow to firm', r.fcff, 't') + vrow('Discount factor', r.factor, '', x => x.toFixed(3)) + vrow('Present value', r.pv, 'b') + '</tbody></table>' +
-        '<div class="r-three"><div><h3>Discount rate (WACC)</h3>' + kv([['Cost of equity', pct(w.ke)], ['After-tax cost of debt', pct(w.kdAfterTax)], ['Debt / equity weights', pct(w.wd) + ' / ' + pct(w.we)], ['WACC', pct(d.wacc), 't'],
-          [d.terminal === 'exit' ? 'Exit multiple' : 'Long-term growth', d.terminal === 'exit' ? d.exitMultiple.toFixed(1) + 'x' : pct(d.g)], [d.terminal === 'exit' ? 'Implied growth' : 'Implied exit multiple', d.terminal === 'exit' ? pct(d.impliedGrowth) : fmtR(d.impliedMultiple, 'x')]]) + '</div>' +
+        '<div class="r-three"><div><h3>' + (d.simple ? L('Discount rate', 'معدل الخصم') : 'Discount rate (WACC)') + '</h3>' + kv((d.simple ? [[L('Required return', 'العائد المطلوب'), pct(d.wacc), 't']] : [['Cost of equity', pct(w.ke)], ['After-tax cost of debt', pct(w.kdAfterTax)], ['Debt / equity weights', pct(w.wd) + ' / ' + pct(w.we)], ['WACC', pct(d.wacc), 't']]).concat([
+          [d.terminal === 'exit' ? 'Exit multiple' : 'Long-term growth', d.terminal === 'exit' ? d.exitMultiple.toFixed(1) + 'x' : pct(d.g)], [d.terminal === 'exit' ? 'Implied growth' : 'Implied exit multiple', d.terminal === 'exit' ? pct(d.impliedGrowth) : fmtR(d.impliedMultiple, 'x')]])) + '</div>' +
         '<div><h3>From enterprise to equity value</h3>' + kv([['PV of forecast cash flows', fmtN(d.sumPV)], ['PV of terminal value', fmtN(d.pvTV)], ['Enterprise value', fmtN(d.ev), 't'], ['− Borrowings', fmtN(-b.debt)], ['+ Cash & short-term investments', fmtN(b.cash)],
-          ['+ Long-term investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 't'], ['Value per share', isFinite(d.perShare) ? cur + ' ' + d.perShare.toFixed(2) : 'n/a', 't'],
-          ['Current share price', isFinite(d.price) ? d.price.toFixed(2) : 'n/a'], ['Upside / (downside)', pct(d.upside)]]) + '</div>' +
-        '<div><h3>Value per share sensitivity</h3><table class="r-tbl r-sens"><thead><tr><th>WACC</th>' + sens.term.map(t => '<th>' + (sens.exit ? t.toFixed(1) + 'x' : pct(t)) + '</th>').join('') + '</tr></thead><tbody>' +
-          sens.grid.map((rw, a) => '<tr><td>' + pct(sens.wacc[a]) + '</td>' + rw.map((x, c) => '<td class="' + (a === 2 && c === 2 ? 'ctr' : '') + '">' + (isFinite(x) ? x.toFixed(2) : 'n/a') + '</td>').join('') + '</tr>').join('') +
-          '</tbody></table><p class="r-note">Rows: WACC. Columns: ' + (sens.exit ? 'exit EV/EBITDA multiple' : 'long-term growth rate') + '. The boxed cell is the base case.</p></div></div></section>');
+          ['+ Long-term investments', fmtN(b.invest)], ['Equity value', fmtN(b.equity), 't']].concat(d.simple ? [] : [['Value per share', isFinite(d.perShare) ? cur + ' ' + d.perShare.toFixed(2) : 'n/a', 't'],
+          ['Current share price', isFinite(d.price) ? d.price.toFixed(2) : 'n/a'], ['Upside / (downside)', pct(d.upside)]])) + '</div>' +
+        '<div><h3>' + (d.simple ? L('Business value sensitivity', 'حساسية قيمة الشركة') : 'Value per share sensitivity') + '</h3><table class="r-tbl r-sens"><thead><tr><th>WACC</th>' + sens.term.map(t => '<th>' + (sens.exit ? t.toFixed(1) + 'x' : pct(t)) + '</th>').join('') + '</tr></thead><tbody>' +
+          sens.grid.map((rw, a) => '<tr><td>' + pct(sens.wacc[a]) + '</td>' + rw.map((x, c) => '<td class="' + (a === 2 && c === 2 ? 'ctr' : '') + '">' + (isFinite(x) ? (d.simple ? fmtN(x) : x.toFixed(2)) : 'n/a') + '</td>').join('') + '</tr>').join('') +
+          '</tbody></table><p class="r-note">Rows: ' + (d.simple ? L('required return', 'العائد المطلوب') : 'WACC') + '. Columns: ' + (sens.exit ? 'exit EV/EBITDA multiple' : 'long-term growth rate') + '. The boxed cell is the base case.</p></div></div></section>');
     }
     if (o.risks && root.SVRisks) {
       const RK = root.SVRisks, list = RK.all(state, res).filter(r => !r.off), sz = RK.sizeOf(state, res), CATS = RK.CATS();
