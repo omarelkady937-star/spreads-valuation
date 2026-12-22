@@ -675,7 +675,7 @@
         const dlt = x - base, al = isFinite(dlt) ? Math.min(0.5, Math.abs(dlt) / maxAbs * 0.5) : 0;
         return '<td' + (a === 2 && c === 2 ? ' class="center"' : '') + (isFinite(dlt) && dlt !== 0 ? ' style="background:rgba(' + (dlt > 0 ? pos : neg) + ',' + al.toFixed(3) + ')"' : '') + '>' + (isFinite(x) ? x.toFixed(2) : 'n/a') + '</td>';
       }).join('') + '</tr>').join('') + '</tbody></table></div>';
-    return card('WACC &amp; terminal value', inputs, '', 'Cost of equity = risk-free + beta × ERP + country + size premiums. Valuation date: end of ' + d.valuationYear + '. Terminal value is discounted from the end of the final year.') +
+    return card('WACC &amp; terminal value', inputs, '', 'Cost of equity = risk-free + beta × ERP + country + size premiums. Valuation date: end of ' + d.valuationYear + '. ' + (d.midYear && d.terminal !== 'exit' ? 'Cash flows are discounted mid-year, and the terminal value with them (half a year before the end of the final year).' : 'Terminal value is discounted from the end of the final year.')) +
       card('Free cash flow to firm', fcffT, '', 'FCFF = EBIT × (1 − tax) + D&A + net capex (incl. disposal proceeds and intangibles) + change in operating working capital. Interest and financing flows are excluded.') +
       '<div class="grid-2">' + card('Enterprise to equity value', bridge) + card('Value per share sensitivity', sensT, '', 'Shading shows the change against the centre cell (current inputs).') + '</div>';
   }
@@ -1125,7 +1125,11 @@
     ['Load the demo company', 'command', () => clickCmd('demo'), 'demo sample example'],
     ['New blank model', 'command', () => clickCmd('blank'), 'new blank empty']
   ];
-  function go(t) { tab = t; try { localStorage.setItem('sv:tab', tab); } catch (x) { /* ignore */ } renderTab(); window.scrollTo(0, 0); }
+  function go(t) {
+    tab = t; try { localStorage.setItem('sv:tab', tab); } catch (x) { /* ignore */ }
+    view.classList.remove('enter'); renderTab(); void view.offsetWidth; view.classList.add('enter'); // fade the new page in
+    window.scrollTo(0, 0);
+  }
   function clickCmd(c) { const b = document.createElement('button'); b.dataset.cmd = c; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); }
   const cmdIn = $('cmdInput'), cmdList = $('cmdList');
   let cmdItems = [], cmdSel = 0;
