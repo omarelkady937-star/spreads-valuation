@@ -217,7 +217,7 @@
     if (o.glossary) {
       pages.push('<section class="r-page">' + pageHead('Glossary &amp; method notes') + '<table class="r-kv r-gloss">' + GLOSSARY.map(g => '<tr><td>' + esc(g[0]) + '</td><td>' + esc(g[1]) + '</td></tr>').join('') + '</table>' +
         '<h3>How the forecast works</h3><ul class="r-notes">' +
-        '<li>Each line is forecast with its own driver (growth, % of revenue, days of revenue or cost of sales, % of gross PP&amp;E, tax rate, payout ratio…).</li>' +
+        '<li>Each line is forecast with its own driver (growth, % of revenue, days of revenue or cost of sales, % of depreciable PP&amp;E, tax rate, payout ratio…).</li>' +
         '<li>Depreciation = rate × (prior gross PP&amp;E + net additions). Tax is charged on profit before tax.</li>' +
         '<li>Existing loans are repaid by their scheduled current portions; interest = (current + long-term + ½ prior current portion) × rate. New loans, leases and the credit line follow the financing schedule.</li>' +
         '<li>Each forecast balance sheet balances through “financing needed” (a cash shortfall) or “surplus cash invested”.</li>' +

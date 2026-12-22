@@ -398,7 +398,20 @@
   function tabAssume() {
     const modeBtn = (k, t) => '<button data-amode="' + k + '" aria-pressed="' + (assumeMode === k) + '">' + t + '</button>';
     const switcher = '<div class="row"><div class="seg">' + modeBtn('simple', 'Simple — key drivers') + modeBtn('detailed', 'Detailed — every line, every year') + '</div></div>';
-    return switcher + (assumeMode === 'simple' ? tabAssumeSimple() : tabAssumeDetailed());
+    return switcher + (assumeMode === 'simple' ? tabAssumeSimple() : tabAssumeDetailed()) + taxLossCard();
+  }
+  /** Tax losses carried forward: used against later taxable profit when tax is a % of profit before tax. */
+  function taxLossCard() {
+    const pi = projIdx(), tl = res.schedules.tl, m = (state.assume.currentTax || {}).method || by().currentTax.def;
+    const used = tl.opening.some(v => v > 0.5) || tl.added.some(v => v > 0.5);
+    const row = (lbl, a, cls) => '<tr class="' + (cls || 'calc') + '"><td>' + lbl + '</td>' + pi.map((i, k) => '<td' + numCls(a[k]) + '>' + fmtN(a[k]) + '</td>').join('') + '</tr>';
+    const inp = '<div class="tranche-h"><label class="field">' + L('Tax losses carried forward at end of ' + res.years[res.H - 1], 'الخسائر الضريبية المرحّلة في نهاية ' + res.years[res.H - 1]) +
+      '<input data-p="meta.taxLoss0" data-t="n" inputmode="decimal" value="' + esc(disp(state.meta.taxLoss0)) + '" placeholder="0"></label></div>';
+    const tbl = used ? '<div class="table-wrap"><table class="fin">' + yearHead('', pi) + '<tbody>' + row(L('Losses at start of year', 'الخسائر في بداية السنة'), tl.opening) +
+      row(L('+ Loss made this year', '+ خسارة السنة'), tl.added) + row(L('− Used against profit', '− المستخدم مقابل الربح'), tl.used) + row(L('Losses at end of year', 'الخسائر في نهاية السنة'), tl.closing, 'total') + '</tbody></table></div>' : '';
+    return card(L('Tax losses', 'الخسائر الضريبية'), inp + tbl, '', m === 'taxRate'
+      ? L('A loss year pays no tax and its loss is carried forward; later profits are taxed only after the losses are used up. The valuation applies the same rule to operating profit.', 'سنة الخسارة لا تدفع ضريبة وتُرحَّل خسارتها؛ ولا تُفرض الضريبة على الأرباح اللاحقة إلا بعد استنفاد الخسائر. ويطبّق التقييم القاعدة نفسها على الربح التشغيلي.')
+      : L('Losses are only used when income tax is forecast as a tax rate % of profit before tax.', 'لا تُستخدم الخسائر إلا عند توقع ضريبة الدخل كنسبة % من الربح قبل الضريبة.'));
   }
   function tabAssumeDetailed() {
     const pi = projIdx();
@@ -428,6 +441,7 @@
   /** "+12.0%" growth of a line versus the prior year (sign-aware for expenses). */
   function growthTxt(v, prev) {
     if (!isFinite(v) || !isFinite(prev) || Math.abs(prev) < 0.5) return '–';
+    if (v !== 0 && Math.sign(v) !== Math.sign(prev)) return '–'; // e.g. a loss turning into a profit: a % change is not meaningful
     const g = v / prev - 1;
     return Math.abs(g) < 0.0005 ? '0.0%' : (g > 0 ? '+' : '') + (g * 100).toFixed(1) + '%';
   }
@@ -490,7 +504,12 @@
     const outRow = (lbl, arr, cls) => '<tr class="' + (cls || 'calc') + '"><td>' + lbl + '</td>' + pi.map((i, k) => '<td' + numCls(arr[k]) + '>' + fmtN(arr[k]) + '</td>').join('') + '</tr>';
     const need = '<div class="table-wrap"><table class="fin">' + head + '<tbody>' + outRow('Financing needed (cash shortfall)', pi.map(i => V.fundingGap[i]), 'total') +
       outRow('Surplus cash invested', pi.map(i => V.excessSec[i])) + outRow('Total borrowings', pi.map(i => SV.fundedDebt(V, i) - V.fundingGap[i])) +
+      outRow('Interest on financing needed', sch.gap.interest) + outRow('Interest earned on surplus cash', sch.gap.income) +
       outRow('Finance costs (interest)', pi.map(i => -V.interest[i])) + '</tbody></table></div>';
+    const dv = state.debt, rateIn = (path, val, ph, lbl) => '<label class="field">' + lbl + '<input data-p="' + path + '" data-t="n" inputmode="decimal" value="' + esc(disp(val)) + '" placeholder="' + esc(ph) + '"></label>';
+    const gapRates = '<div class="tranche-h">' +
+      rateIn('debt.gapRate', dv.gapRate, pct1(sch.gap.gapRate[0]), L('Interest rate on financing needed %', 'سعر الفائدة على التمويل المطلوب %')) +
+      rateIn('debt.surplusRate', dv.surplusRate, pct1(sch.gap.surplusRate[0]), L('Interest earned on surplus cash %', 'الفائدة المكتسبة على فائض النقد %')) + '</div>';
 
     const rateRow = arr => '<tr class="rate-row"><td>Interest rate this year</td>' + pi.map((i, k) => '<td>' + pct1(arr[k]) + '</td>').join('') + '</tr>';
     const rateFields = (p, t) => field('Rate %', p + '.rate', t.rate) + (simple() && !num(t.rateStep) && !t.pik ? '' : field('Rate change per year (pp)', p + '.rateStep', t.rateStep) +
@@ -528,10 +547,12 @@
     }).join('');
 
     const histDebt = V.debtCurrent[res.H - 1] + V.debtNonCurrent[res.H - 1];
-    const tranTotal = (state.debt.existing || []).reduce((s, t) => s + num(t.cp0) + num(t.lt0), 0);
-    const recon = Math.abs(histDebt - tranTotal) > 0.5 ? '<p class="hint" style="color:var(--bad)">' + L('The ' + res.years[res.H - 1] + ' balance sheet shows ' + fmtN(histDebt) + ' of borrowings; the loans below total ' + fmtN(tranTotal) + '.',
-      'تُظهر ميزانية ' + res.years[res.H - 1] + ' قروضًا بقيمة ' + fmtN(histDebt) + '؛ بينما يبلغ إجمالي القروض أدناه ' + fmtN(tranTotal) + '.') + '</p>' : '';
-    return card('Funding position from the model', need, '', 'Each forecast year balances through a cash shortfall (financing needed) or surplus cash (invested short-term). Add a loan or credit line to close any shortfall.') +
+    // borrowings on the last balance sheet = existing loans + lease liabilities
+    const tranTotal = (state.debt.existing || []).reduce((s, t) => s + num(t.cp0) + num(t.lt0), 0) + (state.debt.leases || []).reduce((s, t) => s + num(t.pv0), 0);
+    const recon = Math.abs(histDebt - tranTotal) > 0.5 ? '<p class="hint" style="color:var(--bad)">' + L('The ' + res.years[res.H - 1] + ' balance sheet shows ' + fmtN(histDebt) + ' of borrowings; the loans and leases on this page total ' + fmtN(tranTotal) + '.',
+      'تُظهر ميزانية ' + res.years[res.H - 1] + ' قروضًا بقيمة ' + fmtN(histDebt) + '؛ بينما يبلغ إجمالي القروض والإيجارات في هذه الصفحة ' + fmtN(tranTotal) + '.') + '</p>' : '';
+    return card('Funding position from the model', gapRates + need, '', L('Each forecast year balances through a cash shortfall (financing needed) or surplus cash (invested short-term). Add a loan or credit line to close any shortfall. Interest is charged or earned on the balance at the start of each year; leave a rate empty to use the suggested one (cost of debt, and the yield on short-term investments).',
+      'تتوازن كل سنة متوقعة إما بعجز نقدي (تمويل مطلوب) أو بفائض نقدي (مستثمر قصير الأجل). أضف قرضًا أو خط ائتمان لسد أي عجز. تُحتسب الفائدة على الرصيد في بداية كل سنة؛ اترك السعر فارغًا لاستخدام السعر المقترح (تكلفة الدين، وعائد الاستثمارات قصيرة الأجل).')) +
       card('Existing loans', recon + (ex || '<p class="empty">No existing loans. Forecast borrowings are zero until you add one.</p>'),
         '<button class="small" data-cmd="tranchesFromSpread">Create from last year’s balances</button><button class="small" data-add="debt.existing">+ Add loan</button>',
         'Long-term balance falls by each year’s current portion; the current portion is repaid the following year. Interest = (current portion + long-term + ½ prior current portion) × rate.') +

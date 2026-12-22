@@ -51,9 +51,43 @@
       near(r.V.gainSale[i], 20000 - (100000 - 90000));
       near(r.V.accumDep[i], r.V.accumDep[p] + 90000 + r.V.depOpex[i]);
     });
-    test('depreciation = % × (prior gross PP&E + net book additions)', () => {
-      const i = r.H, base = r.V.grossPlant[i - 1] + (60000 + 450000 + 100000);
+    test('depreciation = % × depreciable PP&E (buildings + machinery, no land or work in progress)', () => {
+      const i = r.H, p = i - 1, add = demo.fixedAssets.additions;
+      const base = r.V.building[p] + r.V.machinery[p] + (+add.building[0] || 0) + (+add.machinery[0] || 0);
       near(r.V.depOpex[i], -base * 0.051, 1e-6);
+    });
+    test('accumulated depreciation never exceeds the cost of depreciable assets', () => {
+      const s = clone(demo); s.assume.depOpex = { method: 'pctGrossPlant', values: new Array(10).fill(60) };
+      const x = SV.run(s);
+      for (let i = x.H; i < x.N; i++) {
+        ok(-x.V.accumDep[i] <= x.V.building[i] + x.V.machinery[i] + 0.01, 'over-depreciated in ' + x.years[i]);
+        near(x.V.check[i], 0, 0.01); near(x.cf.reconcile[i], 0, 0.01);
+      }
+    });
+    test('financing needed pays interest and surplus cash earns interest (on the opening balance)', () => {
+      const s = clone(demo); s.debt.gapRate = 15; s.debt.surplusRate = 6;
+      const x = SV.run(s), g = x.schedules.gap;
+      for (let k = 1; k < x.P; k++) {
+        const i = x.H + k;
+        near(g.interest[k], x.V.fundingGap[i - 1] * 0.15, 1e-6); near(g.income[k], x.V.excessSec[i - 1] * 0.06, 1e-6);
+        near(x.V.check[i], 0, 0.01); near(x.cf.reconcile[i], 0, 0.01);
+      }
+      ok(g.interest.some(v => v > 0) || g.income.some(v => v > 0), 'a balancing item should carry interest');
+    });
+    test('tax losses carried forward shelter later profit', () => {
+      const s = clone(demo); s.meta.taxLoss0 = 300000;
+      const x = SV.run(s), i = x.H, tl = x.schedules.tl;
+      const used = Math.min(300000, x.V.npbt[i]);
+      near(tl.used[0], used, 1e-6); near(x.V.currentTax[i], -0.225 * (x.V.npbt[i] - used), 1e-6);
+      near(tl.closing[0], 300000 - used, 1e-6);
+      ok(x.dcf.rows.taxOnEbit[0] > r.dcf.rows.taxOnEbit[0], 'DCF tax should be lower while losses remain');
+      for (let j = x.H; j < x.N; j++) { near(x.V.check[j], 0, 0.01); near(x.cf.reconcile[j], 0, 0.01); }
+    });
+    test('growth from a zero or negative year is not shown', () => {
+      const s = clone(demo); s.hist.sga[3] = 99999999;
+      const x = SV.run(s);
+      ok(x.V.npaui[3] < 0, 'setup: year 4 should be a loss');
+      ok(isNaN(x.ratios.niGrowth[4]), 'growth from a loss should be blank');
     });
     test('existing tranche runoff and interest (CP + LT + ½ prior CP) × rate', () => {
       const t = r.schedules.ed.tranches[0];
@@ -103,7 +137,7 @@
       const sum = d.rows.fcff.reduce((s, f, k) => s + f / Math.pow(1 + d.wacc, k + 0.5), 0);
       near(d.sumPV, sum, 1e-3);
       near(d.tv, d.rows.fcff[d.rows.fcff.length - 1] * (1 + d.g) / (d.wacc - d.g), 1e-3);
-      near(d.ev, d.sumPV + d.tv / Math.pow(1 + d.wacc, r.P), 1e-3);
+      near(d.ev, d.sumPV + d.tv / Math.pow(1 + d.wacc, r.P - 0.5), 1e-3); // mid-year: terminal value discounted like the last cash flow
       const b = d.bridge; near(b.equity, d.ev - b.debt + b.cash + b.invest, 1e-3);
       near(d.perShare, b.equity / d.shares, 1e-9);
     });

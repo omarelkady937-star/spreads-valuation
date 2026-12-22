@@ -24,7 +24,7 @@
   const M = {
     growth: 'Growth %', value: 'Amount', flat: 'Hold last year', pctSales: '% of revenue', pctCogs: '% of cost of sales',
     daysSales: 'Days of revenue', daysCogs: 'Days of cost of sales', daysCogsSga: 'Days of costs (cost of sales + SG&A)',
-    pctGrossPlant: '% of gross PP&E', pctOtherIntang: '% of intangible assets',
+    pctGrossPlant: '% of depreciable PP&E (buildings + machinery)', pctOtherIntang: '% of intangible assets',
     taxRate: 'Tax rate % of profit before tax', payout: 'Payout % of net profit',
     rateSecurities: 'Yield % on short-term investments', pctTax: '% of income tax'
   };
@@ -338,6 +338,13 @@
       plTotals(i); afterTax(i); bsTotals(i, false);
     }
 
+    // interest on the balancing items (charged on the opening balance, so there is no circular calculation)
+    const dv = state.debt || {}, isSet = x => x !== undefined && x !== '' && x !== null;
+    const gap = { gapRate: zeros(P), surplusRate: zeros(P), interest: zeros(P), income: zeros(P) };
+    // tax losses carried forward (used against future taxable profit when tax is a % of profit before tax)
+    const tl = { opening: zeros(P), added: zeros(P), used: zeros(P), closing: zeros(P) };
+    let lossPool = Math.max(0, num(state.meta && state.meta.taxLoss0));
+
     // forecast years
     for (let k = 0; k < P; k++) {
       const i = H + k, p = i - 1;
@@ -360,22 +367,37 @@
       S.building[i] = S.building[p] + fa.addBuilding[k] - fa.bldGbv[k];
       S.machinery[i] = S.machinery[p] + fa.addMachinery[k] - fa.macGbv[k];
       S.cip[i] = S.cip[p] + fa.addCip[k] - fa.othGbv[k];
-      S.depOpex[i] = proj('depOpex', () => S.grossPlant[p] + fa.netBookAdditions[k]);
+      // land and work in progress are not depreciated; accumulated depreciation cannot exceed the cost of what is depreciated
+      S.depOpex[i] = proj('depOpex', () => S.building[p] + S.machinery[p] + fa.addBuilding[k] + fa.addMachinery[k] - fa.bldGbv[k] - fa.macGbv[k]);
+      const depRoom = Math.max(0, S.building[i] + S.machinery[i] + S.accumDep[p] + fa.accDepDisposed[k]);
+      if (-S.depOpex[i] > depRoom) S.depOpex[i] = -depRoom;
       S.sga[i] = proj('sga', salesB); S.rnd[i] = proj('rnd', salesB); S.provisions[i] = proj('provisions', salesB);
       S.otherIntang[i] = proj('otherIntang');
       S.otherAmort[i] = proj('otherAmort', () => S.otherIntang[i]);
       // financing
-      S.interest[i] = -(ed.interest[k] + ls.interest[k] + nf.interest[k]);
+      const ii = a('intIncome', k);
+      gap.gapRate[k] = (isSet(dv.gapRate) ? num(dv.gapRate) : num((state.valuation || {}).costDebt)) / 100;
+      gap.surplusRate[k] = isSet(dv.surplusRate) ? num(dv.surplusRate) / 100 : ii.m === 'rateSecurities' ? ii.v / 100 : 0;
+      gap.interest[k] = S.fundingGap[p] * gap.gapRate[k];
+      gap.income[k] = S.excessSec[p] * gap.surplusRate[k];
+      S.interest[i] = -(ed.interest[k] + ls.interest[k] + nf.interest[k] + gap.interest[k]);
       S.debtCurrent[i] = nf.revolver[k] + ed.cp[k] + ls.cp[k] + nf.cp[k];
       S.debtNonCurrent[i] = ed.lt[k] + ls.lt[k] + nf.lt[k];
       S.mktSec[i] = proj('mktSec');
-      S.intIncome[i] = proj('intIncome', () => S.mktSec[i]);
+      S.intIncome[i] = proj('intIncome', () => S.mktSec[i]) + gap.income[k];
       S.otherIncome[i] = proj('otherIncome');
       S.gainSale[i] = fa.gain[k];
       CK.opex.concat(CK.other).forEach(key => { S[key][i] = proj(key, salesB); });
       plTotals(i);
       const ct = a('currentTax', k);
-      S.currentTax[i] = ct.m === 'taxRate' ? (S.npbt[i] > 0 ? -ct.v / 100 * S.npbt[i] : 0) : ct.m === 'growth' ? proj('currentTax') : -Math.abs(ct.v);
+      tl.opening[k] = lossPool;
+      if (ct.m === 'taxRate') {
+        if (S.npbt[i] > 0) { tl.used[k] = Math.min(lossPool, S.npbt[i]); lossPool -= tl.used[k]; }
+        else tl.added[k] = -S.npbt[i];
+        lossPool += tl.added[k];
+        S.currentTax[i] = -ct.v / 100 * Math.max(0, S.npbt[i] - tl.used[k]);
+      } else S.currentTax[i] = ct.m === 'growth' ? proj('currentTax') : -Math.abs(ct.v);
+      tl.closing[k] = lossPool;
       S.npaui[i] = S.npbt[i] + S.currentTax[i];
       const cd = a('commonDiv', k);
       S.commonDiv[i] = cd.m === 'payout' ? (S.npaui[i] > 0 ? -cd.v / 100 * S.npaui[i] : 0) : cd.m === 'growth' ? proj('commonDiv') : -Math.abs(cd.v);
@@ -404,7 +426,7 @@
     const pik = zeros(N); for (let k = 0; k < P; k++) pik[H + k] = ed.pik[k] + nf.pik[k];
     const cf = cashFlow(S, N, pik, CK);
     const ratios = computeRatios(S, cf, N);
-    const res = { H, P, N, years, V: S, cf, ratios, schedules: { fa, ed, ls, nf, sg }, lines: LL, by: BX };
+    const res = { H, P, N, years, V: S, cf, ratios, schedules: { fa, ed, ls, nf, sg, gap, tl }, lines: LL, by: BX };
     res.covenants = covenants(state, res);
     if (!opts.skipValuation) res.dcf = dcf(state, res);
     return res;
@@ -511,15 +533,18 @@
   function fundedDebt(S, i) { return S.debtCurrent[i] + S.debtNonCurrent[i] + S.fundingGap[i]; }
   function ebitdaAt(S, i) { return S.ebit[i] - S.depOpex[i] - S.otherAmort[i]; }
 
+  /** Growth vs the prior year; not meaningful (NaN) when the prior year is zero or negative (e.g. a loss turning into a profit). */
+  function growth(cur, prev) { return prev > 0 ? cur / prev - 1 : NaN; }
+
   function computeRatios(S, c, N) {
     const R = {}; Object.keys(RATIO_INDEX).forEach(k => { R[k] = new Array(N).fill(NaN); });
     for (let i = 0; i < N; i++) {
       const g = k => S[k][i], s = g('sales'), cg = -g('cogs'), has = i > 0;
       const ebitda = ebitdaAt(S, i), fd = fundedDebt(S, i);
       if (has) {
-        R.salesGrowth[i] = div(s, S.sales[i - 1]) - 1;
-        R.ebitdaGrowth[i] = div(ebitda, ebitdaAt(S, i - 1)) - 1;
-        R.niGrowth[i] = div(g('npaui'), S.npaui[i - 1]) - 1;
+        R.salesGrowth[i] = growth(s, S.sales[i - 1]);
+        R.ebitdaGrowth[i] = growth(ebitda, ebitdaAt(S, i - 1));
+        R.niGrowth[i] = growth(g('npaui'), S.npaui[i - 1]);
       }
       R.gpm[i] = div(g('grossProfit'), s); R.ebitdaPct[i] = div(ebitda, s); R.opm[i] = div(g('ebit'), s); R.npatPct[i] = div(g('npaui'), s);
       R.arDays[i] = div(g('ar'), s) * 365; R.invDays[i] = div(g('inventory'), cg) * 365; R.apDays[i] = div(g('ap'), cg) * 365;
@@ -566,18 +591,24 @@
     const r = set(v.waccOverride) ? num(v.waccOverride) / 100 : simple && set(v.simpleRate) ? num(v.simpleRate) / 100 : w.wacc;
     const t = num(v.taxRate) / 100, g = num(v.growth) / 100, mid = !!v.midYear;
     const rows = { year: [], ebit: [], taxOnEbit: [], nopat: [], da: [], capex: [], chgWC: [], fcff: [], factor: [], pv: [], ebitda: [] };
+    let pool = Math.max(0, num(state.meta && state.meta.taxLoss0)), fullTaxN = 0;
     for (let k = 0; k < P; k++) {
       const i = H + k;
       const ebit = S.ebit[i], da = -(S.depOpex[i] + S.otherAmort[i]);
       const capex = cf.capex[i] + cf.chgIntang[i];
       const chgWC = cf.chgWC[i];
-      const tax = ebit > 0 ? -ebit * t : 0;
+      // operating tax, after using tax losses carried forward
+      const used = ebit > 0 ? Math.min(pool, ebit) : 0;
+      pool += ebit > 0 ? -used : -ebit;
+      const tax = ebit > 0 ? -(ebit - used) * t : 0;
+      fullTaxN = ebit > 0 ? -ebit * t : 0;
       const fcff = ebit + tax + da + capex + chgWC;
       const n = k + 1 - (mid ? 0.5 : 0), factor = 1 / Math.pow(1 + r, n);
       rows.year.push(res.years[i]); rows.ebit.push(ebit); rows.taxOnEbit.push(tax); rows.nopat.push(ebit + tax); rows.da.push(da);
       rows.capex.push(capex); rows.chgWC.push(chgWC); rows.fcff.push(fcff); rows.factor.push(factor); rows.pv.push(fcff * factor); rows.ebitda.push(ebit + da);
     }
-    const last = P - 1, fcffN = rows.fcff[last], ebitdaN = rows.ebitda[last];
+    // the terminal value assumes a normal tax charge (tax losses run out eventually)
+    const last = P - 1, fcffN = rows.fcff[last] - rows.taxOnEbit[last] + fullTaxN, ebitdaN = rows.ebitda[last];
     let tv, impliedMultiple, impliedGrowth;
     if (v.terminal === 'exit') {
       tv = ebitdaN * num(v.exitMultiple);
@@ -586,7 +617,9 @@
       tv = r > g ? fcffN * (1 + g) / (r - g) : NaN;
       impliedMultiple = div(tv, ebitdaN);
     }
-    const pvTV = tv / Math.pow(1 + r, P);
+    // Gordon value continues the mid-year cash flows, so it is discounted like them; an exit multiple is a sale at the end of the last year
+    const tvPeriods = P - (mid && v.terminal !== 'exit' ? 0.5 : 0);
+    const pvTV = tv / Math.pow(1 + r, tvPeriods);
     const sumPV = rows.pv.reduce((x, y) => x + y, 0);
     const ev = sumPV + pvTV;
     // bridge at the valuation date (end of the last actual year)
@@ -599,7 +632,7 @@
     const perShare = simple ? NaN : div(equity, shares);
     return {
       wacc: r, waccBuild: w, g, terminal: v.terminal === 'exit' ? 'exit' : 'gordon', exitMultiple: num(v.exitMultiple), midYear: mid,
-      rows, tv, pvTV, sumPV, ev, tvShare: div(pvTV, ev), impliedMultiple, impliedGrowth,
+      rows, tv, pvTV, tvPeriods, sumPV, ev, tvShare: div(pvTV, ev), impliedMultiple, impliedGrowth,
       bridge: { debt, cash, minority: 0, pref: 0, invest, equity }, shares, price, perShare, upside: div(perShare, price) - 1,
       valuationYear: res.years[b], simple
     };
@@ -643,7 +676,7 @@
         case 'daysSales': push(x[i], g('sales'), 365); break;
         case 'daysCogs': push(x[i], g('cogs'), 365); break;
         case 'daysCogsSga': push(x[i], Math.abs(g('cogs')) + Math.abs(g('sga')), 365); break;
-        case 'pctGrossPlant': push(x[i], g('grossPlant'), 100); break;
+        case 'pctGrossPlant': push(x[i], g('building') + g('machinery'), 100); break;
         case 'pctOtherIntang': push(x[i], g('otherIntang'), 100); break;
         case 'taxRate': if (g('npbt') > 0) push(x[i], g('npbt'), 100); break;
         case 'payout': if (g('npaui') > 0) push(x[i], g('npaui'), 100); break;
