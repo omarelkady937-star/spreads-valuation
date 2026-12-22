@@ -7,7 +7,7 @@
   --good: #1f8a66; --good-soft: #e7f6ef; --bad: #c8463f; --bad-soft: #fdeceb; --warn: #5d686d; --warn-soft: #eef1f1;
   --series-1: #3fb68b; --series-2: #ef7b73; --series-3: #8a9499; --neg: #d9534f;
   --river-in: #7fd1b3; --river-cost: #d5dbdc; --river-cash: #3fb68b; --river-use: #f3b4ae;
-  color: var(--ink); background: #fff; font: 10pt/1.45 "Segoe UI", system-ui, sans-serif; color-scheme: light;
+  color: var(--ink); background: #fff; font: 10pt/1.45 "Segoe UI Variable Text", "Segoe UI", "Inter", -apple-system, system-ui, Roboto, Arial, sans-serif; color-scheme: light;
 }
 #report.ready { display: block; }
 
@@ -20,8 +20,8 @@
 
 #report .r-page { break-after: page; page-break-after: always; }
 #report .r-page:last-child { break-after: auto; page-break-after: auto; }
-#report h1 { font-size: 30pt; margin: 4px 0 6px; letter-spacing: -.01em; font-weight: 700; }
-#report h2 { font-size: 16pt; margin: 0; font-weight: 700; }
+#report h1 { font-size: 30pt; margin: 4px 0 6px; letter-spacing: -.028em; font-weight: 700; }
+#report h2 { font-size: 16pt; margin: 0; font-weight: 700; letter-spacing: -.015em; }
 #report h3 { font-size: 11pt; margin: 14px 0 6px; font-weight: 700; color: var(--ink); }
 #report .r-h { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid var(--accent); padding-bottom: 6px; margin-bottom: 10px; }
 #report .r-h p { margin: 2px 0 0; color: var(--ink-2); font-size: 9pt; }

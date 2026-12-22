@@ -466,3 +466,55 @@ table.fin thead th.fy { color: var(--accent); box-shadow: inset 0 -2px 0 var(--m
 #view.enter > *:nth-child(2) { animation-delay: .04s; } #view.enter > *:nth-child(n+3) { animation-delay: .08s; }
 @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #view.enter > * { animation: none; } }
+
+/* =====================================================================================================
+   Modern type and layout: a clean sans-serif (the device's own modern UI font, no download), bold tight
+   titles, large figures, quiet uppercase labels, softer corners and more breathing room.
+   ===================================================================================================== */
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-title: "Segoe UI Variable Display", "Segoe UI Variable", "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius: 14px;
+}
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+
+/* titles */
+.page-h h1 { font-family: var(--font-title); font-weight: 700; font-size: 30px; letter-spacing: -.028em; line-height: 1.15; margin-bottom: 6px; }
+.page-h p { font-size: 14.5px; line-height: 1.6; }
+.step-tag { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; }
+h2, .card-h h2 { font-family: var(--font-title); font-weight: 650; font-size: 16px; letter-spacing: -.012em; }
+.model-name { font-family: var(--font-title); font-weight: 700; letter-spacing: -.015em; }
+
+/* key figures and tiles: quiet label, big number */
+.kpi { padding: 12px 16px 12px; }
+.kpi .k, .tile .k { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.kpi .v { font-family: var(--font-title); font-size: 23px; font-weight: 700; letter-spacing: -.025em; margin-top: 4px; }
+.tile { padding: 14px 16px; }
+.tile .v { font-family: var(--font-title); font-size: 24px; font-weight: 700; letter-spacing: -.025em; margin: 2px 0; }
+
+/* surfaces */
+.card { border-radius: var(--radius); padding: 20px 22px; }
+.card-h { margin-bottom: 14px; }
+main { gap: 20px; padding-top: 22px; }
+.driver, .tranche, .table-wrap { border-radius: 12px; }
+.callout { border-radius: 12px; padding: 12px 16px; }
+
+/* tables: uppercase headers, a little more room per row */
+table.fin thead th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 9px; padding-bottom: 9px; }
+table.fin th, table.fin td { padding: 6px 12px; }
+table.fin tr.section td { letter-spacing: .06em; padding-top: 10px; padding-bottom: 6px; }
+
+/* controls */
+button { border-radius: 9px; font-weight: 500; }
+button.primary { font-weight: 600; letter-spacing: -.005em; padding: 7px 14px; }
+button.small { border-radius: 8px; }
+.menu summary, .lang-btn { border-radius: 9px; }
+.field { font-weight: 500; }
+.field input, .field select { border-radius: 10px; padding: 8px 11px; }
+.sidebar button { font-weight: 500; padding: 7px 13px; }
+.sidebar button[aria-selected="true"] { font-weight: 600; }
+.nav-h { font-size: 10.5px; letter-spacing: .08em; }
+.yr { font-weight: 500; }
+
+/* Arabic keeps its own fonts (set on html[dir="rtl"]) and no letter-spacing */
+html[dir="rtl"] .kpi .k, html[dir="rtl"] .tile .k, html[dir="rtl"] table.fin thead th { text-transform: none; }
