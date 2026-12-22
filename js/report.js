@@ -230,7 +230,7 @@
 
   function renderCharts(state, res) {
     const C = root.BudgetCharts, V = res.V, all = range(0, res.N);
-    const light = { s1: '#2a78d6', s2: '#eb6834', s3: '#1baf7a', neg: '#e34948' };
+    const light = { s1: '#3fb68b', s2: '#ef7b73', s3: '#8a9499', neg: '#d9534f' };
     const ebitda = all.map(i => V.ebit[i] - V.depOpex[i] - V.otherAmort[i]);
     const rev = document.getElementById('rcRev');
     if (rev) {

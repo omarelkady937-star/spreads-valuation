@@ -1099,7 +1099,6 @@
   }
 
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderTab, 150); });
-  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderTab);
   // ------------------------------------------------------------ bridge for the Claude helper (js/assistant.js)
   // ------------------------------------------------------------ command bar: jump anywhere, run a command, or ask Claude
   const COMMANDS = [

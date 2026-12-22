@@ -1,5 +1,5 @@
 /* "Ask Claude" helper panel */
-.as-fab { position: fixed; right: 22px; bottom: 22px; z-index: 40; background: var(--accent); color: #fff; border: none; border-radius: 999px; padding: 11px 18px; font-weight: 650; box-shadow: 0 8px 24px rgba(98,80,214,.35); display: inline-flex; gap: 8px; align-items: center; }
+.as-fab { position: fixed; right: 22px; bottom: 22px; z-index: 40; background: var(--accent); color: #fff; border: none; border-radius: 999px; padding: 11px 18px; font-weight: 650; box-shadow: 0 8px 24px rgba(63,182,139,.35); display: inline-flex; gap: 8px; align-items: center; }
 .as-fab:hover { background: var(--accent); filter: brightness(1.08); }
 .as-fab[hidden] { display: none; }
 .as-panel { position: fixed; top: 57px; right: 0; bottom: 0; width: min(420px, 100vw); z-index: 45; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -10px 0 30px rgba(0,0,0,.12); display: flex; flex-direction: column; }
