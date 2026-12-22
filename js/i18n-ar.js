@@ -167,7 +167,7 @@
     'Currency': 'العملة',
     'Units': 'الوحدات',
     'Actual financial statements': 'القوائم المالية الفعلية',
-    'Type amounts as reported, all as positive numbers. Costs, depreciation and dividends are subtracted automatically; only lines marked ± take a sign. Press Enter to move down. Grey rows are calculated.': 'أدخل المبالغ كما وردت في القوائم وكلها أرقام موجبة. تُطرح التكاليف والإهلاك والتوزيعات تلقائيًا، والبنود المميزة بـ ± فقط تُدخل بإشارتها. اضغط Enter للانتقال للأسفل. الصفوف الرمادية محسوبة.',
+    'Type amounts as reported, all as positive numbers. Costs, depreciation and dividends are subtracted automatically; only lines marked ± take a sign. Press Enter to move down. Grey rows are calculated. ✕ removes an item the company does not have.': 'أدخل المبالغ كما وردت في القوائم وكلها أرقام موجبة. تُطرح التكاليف والإهلاك والتوزيعات تلقائيًا، والبنود المميزة بـ ± فقط تُدخل بإشارتها. اضغط Enter للانتقال للأسفل. الصفوف الرمادية محسوبة. زر ✕ يحذف بندًا لا يخص الشركة.',
     'All actual-year balance sheets balance.': 'كل ميزانيات السنوات الفعلية متوازنة.',
     'Enter with its sign': 'أدخله بإشارته',
     'enter with its sign': 'يُدخل بإشارته',

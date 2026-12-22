@@ -1,7 +1,7 @@
 /* Offline support for the website / home-screen version.
    App files: network first (so updates arrive as soon as you're online), cached copy when offline.
    The Claude SDK from jsDelivr is cached after first use. Calls to the Claude API are never cached. */
-const CACHE = 'spreads-valuation-v6';
+const CACHE = 'spreads-valuation-v7';
 const SHELL = [
   './', 'index.html', 'app.html', 'manifest.webmanifest',
   'css/styles.css', 'css/report.css', 'css/assistant.css', 'css/site.css',

@@ -420,3 +420,9 @@ html[dir="rtl"] .driver .di input { direction: ltr; }
 
 /* Simple / Full mode switch (Company settings) */
 .mode-seg button { min-width: 64px; }
+
+/* removable line items on the actuals table */
+.rm-line { opacity: .35; margin-inline-start: auto; }
+tr:hover .rm-line, .rm-line:focus-visible { opacity: 1; }
+.rm-line:hover { color: var(--bad) !important; }
+.removed-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }

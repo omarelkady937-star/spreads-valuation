@@ -111,6 +111,12 @@
   const hasAssume = key => ((state.assume[key] || {}).values || []).some(v => v !== '' && v != null && +v !== 0);
   /** In Simple mode a large-company line is hidden unless it already holds a number. */
   const simpleHidden = key => simple() && SIMPLE_HIDE.has(key) && !hasHist(key) && !hasAssume(key);
+  // Items the user removed because they do not apply to this company (state.meta.removed). A removed item stays out of sight
+  // on every page unless it still holds a number (e.g. from a schedule), so a total never includes a hidden amount.
+  const NO_REMOVE = new Set(['sales', 'cogs', 'cash', 'reOpening']);
+  const removedList = () => state.meta.removed || [];
+  const isRemoved = key => removedList().indexOf(key) >= 0 && !(res.V[key] || []).some(v => Math.abs(v) > 0.5);
+  const canRemove = l => !l.custom && l.kind !== 'calc' && !l.check && !NO_REMOVE.has(l.key);
   function modeSwitch() {
     const b = (k, t, tip) => '<button data-mode="' + k + '" aria-pressed="' + ((state.meta.mode || 'full') === k) + '" title="' + esc(tip) + '">' + t + '</button>';
     return '<div class="seg mode-seg">' + b('simple', L('Simple', 'مبسط'), L('Small companies and quick analysis: fewer lines, one required return, value of the whole business', 'للشركات الصغيرة والتحليل السريع: بنود أقل، عائد مطلوب واحد، قيمة الشركة ككل')) +
@@ -314,10 +320,10 @@
       field('Currency', 'meta.currency', m.currency, { text: 1 }) + field('Units', 'meta.units', m.units, { text: 1 }) +
       field(L('Industry', 'النشاط'), 'meta.industry', m.industry || '', { options: SVRisks.INDUSTRIES() }) + field(L('Company size', 'حجم الشركة'), 'meta.size', m.size || 'auto', { options: SVRisks.SIZES() }) + '</div>';
     const hi = histIdx();
-    const used = l => simpleHidden(l.key) ? false : l.kind === 'calc' || l.custom || KEY_HIST.has(l.key) || (l.key === 'reOpening') || hi.some(i => Math.abs(num(getP('hist.' + l.key, i))) > 0);
+    const used = l => simpleHidden(l.key) || isRemoved(l.key) ? false : l.kind === 'calc' || l.custom || KEY_HIST.has(l.key) || (l.key === 'reOpening') || hi.some(i => Math.abs(num(getP('hist.' + l.key, i))) > 0);
     let rows = '', hidden = 0;
     Object.keys(SECTIONS).forEach(sec => {
-      const secL = lines().filter(l => l.st === sec && l.key !== 'excessSec' && l.key !== 'fundingGap');
+      const secL = lines().filter(l => l.st === sec && l.key !== 'excessSec' && l.key !== 'fundingGap' && !isRemoved(l.key));
       if (!showAllLines && !secL.some(used)) { hidden += secL.length; return; } // e.g. share data in Simple mode
       rows += '<tr class="section"><td colspan="' + (hi.length + 1) + '"><span class="sec-t">' + SECTIONS[sec] + '</span>' + addLineButtons(sec) + '</td></tr>';
       secL.forEach(l => {
@@ -325,6 +331,8 @@
         const cls = l.check ? 'check' : l.grand ? 'grand' : l.total ? 'total' : l.sub ? 'sub' : l.kind === 'calc' ? 'calc' : '';
         const label = l.custom
           ? '<span class="custom-line">' + cell('customLines.#' + l.id + '.name', null, l.label, { text: 1, label: 'Line name' }) + '<button class="icon" data-delline="' + l.id + '" title="Remove this line">✕</button></span><small class="added">' + esc(SV.CUSTOM_PLACES[l.custom].title) + (l.signed ? ' · enter with its sign' : '') + '</small>'
+          : canRemove(l) ? '<span class="custom-line"><span>' + esc(l.label) + '</span>' + (l.signed ? ' <span title="Enter with its sign">±</span>' : '') +
+              '<button class="icon rm-line" data-rmline="' + l.key + '" title="' + esc(L('Remove this item (not used by this company)', 'حذف هذا البند (لا يخص هذه الشركة)')) + '" aria-label="' + esc(L('Remove', 'حذف') + ' ' + l.label) + '">✕</button></span>'
           : esc(l.label) + (l.signed ? ' <span title="Enter with its sign">±</span>' : '');
         const cells = hi.map(i => {
           if (l.key === 'reOpening' && i === 0) return '<td class="h">' + cell('hist.reOpening0', null, state.hist.reOpening0, { label: l.label }) + '</td>';
@@ -345,8 +353,16 @@
       : '<div class="callout ok"><b class="i">✓</b><div>All actual-year balance sheets balance.</div></div>';
     return card('Company settings', settings, modeSwitch(), L('How many years of history and forecast to show, and the currency and units you type amounts in. Simple mode is for small companies and quick analysis; Full mode is for analysts and larger companies.',
       'عدد سنوات الفعلي والتوقعات، والعملة والوحدات التي تكتب بها المبالغ. الوضع المبسط للشركات الصغيرة والتحليل السريع؛ والوضع الكامل للمحللين والشركات الأكبر.')) +
-      card('Actual financial statements', status + '<div style="height:10px"></div><div class="table-wrap tall"><table class="fin" id="spreadTable">' + yearHead('Line item (' + unitsTxt() + ')', hi) + '<tbody>' + rows + '</tbody></table></div>', toggle,
-        'Type amounts as reported, all as positive numbers. Costs, depreciation and dividends are subtracted automatically; only lines marked ± take a sign. Press Enter to move down. Grey rows are calculated.');
+      card('Actual financial statements', status + '<div style="height:10px"></div><div class="table-wrap tall"><table class="fin" id="spreadTable">' + yearHead('Line item (' + unitsTxt() + ')', hi) + '<tbody>' + rows + '</tbody></table></div>' + removedBar(), toggle,
+        'Type amounts as reported, all as positive numbers. Costs, depreciation and dividends are subtracted automatically; only lines marked ± take a sign. Press Enter to move down. Grey rows are calculated. ✕ removes an item the company does not have.');
+  }
+  /** List of removed items, each with a button to bring it back. */
+  function removedBar() {
+    const keys = removedList().filter(k => by()[k]);
+    if (!keys.length) return '';
+    return '<div class="removed-bar"><span class="dm">' + L('Removed items (' + keys.length + '):', 'البنود المحذوفة (' + keys.length + '):') + '</span>' +
+      keys.map(k => '<button class="small" data-restoreline="' + k + '" title="' + esc(L('Bring this item back', 'إعادة هذا البند')) + '"><span aria-hidden="true">↺ </span><span>' + esc(by()[k].label) + '</span></button>').join('') +
+      (keys.length > 1 ? '<button class="small" data-restoreline="*">' + L('Restore all', 'إعادة الكل') + '</button>' : '') + '</div>';
   }
   /** "+ Add …" buttons shown in a statement section's header row. */
   function addLineButtons(sec) {
@@ -377,7 +393,7 @@
   function unitOf(m) { return PCT_METHODS[m] ? '%' : m.indexOf('days') === 0 ? 'days' : unitsTxt(); }
   function tabAssumeSimple() {
     const H = res.H, first = res.H;
-    const cards = KEY_DRIVERS.filter(x => !simpleHidden(x[0])).map(([key, title, help]) => {
+    const cards = KEY_DRIVERS.filter(x => !simpleHidden(x[0]) && !isRemoved(x[0])).map(([key, title, help]) => {
       const l = by()[key], a = state.assume[key] || {}, m = a.method || l.def;
       const hasHist = histIdx().some(i => Math.abs(res.V[key][i]) > 0.5);
       const vals = (a.values || []).slice(0, res.P);
@@ -417,7 +433,7 @@
     const pi = projIdx();
     let rows = '';
     Object.keys(SECTIONS).forEach(sec => {
-      const secLines = lines().filter(l => l.st === sec && l.kind === 'in' && l.methods && !simpleHidden(l.key));
+      const secLines = lines().filter(l => l.st === sec && l.kind === 'in' && l.methods && !simpleHidden(l.key) && !isRemoved(l.key));
       if (!secLines.length) return;
       rows += '<tr class="section"><td colspan="' + (pi.length + 4) + '">' + SECTIONS[sec] + '</td></tr>';
       secLines.forEach(l => {
@@ -577,7 +593,7 @@
     }
     secs.forEach(sec => {
       out.push({ section: SECTIONS[sec], sec });
-      lines().filter(l => l.st === sec).forEach(l => out.push({ label: l.label, vals: res.V[l.key], cls: l.check ? 'check' : l.grand ? 'grand' : l.total ? 'total' : l.sub ? 'sub' : '', check: !!l.check, raw: l.raw, important: l.total || l.grand || l.sub || l.check || !!l.custom }));
+      lines().filter(l => l.st === sec && !isRemoved(l.key)).forEach(l => out.push({ label: l.label, vals: res.V[l.key], cls: l.check ? 'check' : l.grand ? 'grand' : l.total ? 'total' : l.sub ? 'sub' : '', check: !!l.check, raw: l.raw, important: l.total || l.grand || l.sub || l.check || !!l.custom }));
     });
     return out;
   }
@@ -943,6 +959,28 @@
       const inp = view.querySelector('[data-p="customLines.#' + id + '.name"]');
       if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); inp.select(); }
       return;
+    }
+    if (b.dataset.rmline) {
+      const key = b.dataset.rmline, l = by()[key];
+      if (!l) return;
+      const name = SVI18n.t(l.label);
+      if ((hasHist(key) || hasAssume(key)) && !confirm(L('Remove “' + name + '”? Its numbers are taken out of the model, so the actual balance sheets may stop balancing until you move them to another line. “↺” under the table brings the item and its numbers back.',
+        'حذف «' + name + '»؟ ستُستبعد أرقامه من النموذج، وقد تختل الميزانيات الفعلية حتى تنقلها إلى بند آخر. زر «↺» أسفل الجدول يعيد البند وأرقامه.'))) return;
+      state.meta.removed = removedList().filter(k => k !== key).concat(key);
+      // keep the numbers aside so "restore" brings them back
+      const kept = state.meta.removedData || (state.meta.removedData = {});
+      if (state.hist[key] || state.assume[key]) kept[key] = { hist: state.hist[key], assume: state.assume[key] };
+      delete state.hist[key]; delete state.assume[key];
+      changed(true); return;
+    }
+    if (b.dataset.restoreline) {
+      const key = b.dataset.restoreline;
+      const back = key === '*' ? removedList() : [key], kept = state.meta.removedData || {};
+      back.forEach(k => {
+        if (kept[k]) { if (kept[k].hist) state.hist[k] = kept[k].hist; if (kept[k].assume) state.assume[k] = kept[k].assume; delete kept[k]; }
+      });
+      state.meta.removed = removedList().filter(k => back.indexOf(k) < 0);
+      changed(true); return;
     }
     if (b.dataset.delline) {
       const id = b.dataset.delline, line = (state.customLines || []).find(c => c.id === id);
