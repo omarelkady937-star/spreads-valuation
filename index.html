@@ -5,74 +5,115 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Spreads &amp; Valuation — company financial models in your browser</title>
   <meta name="description" content="Build a company forecast, the three financial statements, 22 KPIs and a DCF valuation in your browser. Free, private, works on your phone.">
-  <meta name="theme-color" content="#f6f3ec">
+  <meta name="theme-color" content="#0b1026">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon-256.png">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <script>document.documentElement.classList.add('js');</script>
   <script src="js/i18n-ar.js"></script>
   <script src="js/i18n.js"></script>
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="site">
-  <header class="s-nav">
-    <a class="s-brand" href="index.html"><img src="assets/icon-256.png" alt="" width="30" height="30"><span>Spreads &amp; Valuation</span></a>
+  <header class="s-nav" id="nav">
+    <a class="s-brand" href="index.html"><img src="assets/icon-256.png" alt="" width="32" height="32"><span>Spreads &amp; Valuation</span></a>
     <nav class="s-links" aria-label="Home page sections">
+      <a href="#who">Who it’s for</a>
       <a href="#features">Features</a>
       <a href="#how">How it works</a>
       <a href="#privacy">Privacy</a>
     </nav>
-    <button class="s-btn lang-btn" data-lang-switch title="Switch language"><span class="lang-en" lang="ar" data-noi18n>العربية</span><span class="lang-ar" lang="en" data-noi18n>English</span></button>
-    <a class="s-btn s-btn-dark" href="app.html" data-open>Open the app</a>
+    <button class="s-btn s-btn-ghost lang-btn" data-lang-switch title="Switch language"><span class="lang-en" lang="ar" data-noi18n>العربية</span><span class="lang-ar" lang="en" data-noi18n>English</span></button>
+    <a class="s-btn s-btn-glow" href="app.html" data-open>Open the app</a>
   </header>
 
   <main>
+    <!-- hero: dark, with slowly moving colour light behind it -->
     <section class="s-hero">
-      <div class="s-hero-t">
-        <p class="s-kicker">For finance teams, business owners and analysts</p>
-        <h1>See where every unit of revenue goes.</h1>
-        <p class="s-lead">Build a company forecast with the income statement, balance sheet and cash flow, 22 KPIs and a DCF valuation, right in your browser. No spreadsheet formulas, no sign-up.</p>
-        <div class="s-cta">
-          <a class="s-btn s-btn-accent" href="app.html" id="ctaMain" data-open>Start modelling →</a>
-          <a class="s-btn" href="#how">How it works</a>
+      <div class="s-aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i></div>
+      <div class="s-grid-bg" aria-hidden="true"></div>
+      <div class="s-wrap s-hero-in">
+        <div class="s-hero-t rv">
+          <p class="s-pill"><span class="dot" aria-hidden="true"></span><span>Free · No sign-up · English &amp; Arabic</span></p>
+          <h1><span>Turn your numbers into</span> <em class="s-grad">clear decisions.</em></h1>
+          <p class="s-lead">Forecast any company, see its three financial statements, 22 KPIs, the risks it faces and what it is worth, all in your browser and in minutes.</p>
+          <div class="s-cta">
+            <a class="s-btn s-btn-glow s-btn-lg" href="app.html" id="ctaMain" data-open>Start free →</a>
+            <a class="s-btn s-btn-ghost s-btn-lg" href="#how">See how it works</a>
+          </div>
+          <p class="s-note" id="ctaNote">Opens with a fictional demo company to explore. Start your own from the File menu.</p>
         </div>
-        <p class="s-note" id="ctaNote">Opens with a fictional demo company to explore. Start your own from the File menu.</p>
+        <figure class="s-hero-v rv d2">
+          <div class="s-card s-float">
+            <div class="s-card-h"><b id="heroTitle">Where the money goes</b><span class="s-years" id="heroYears" aria-hidden="true"></span></div>
+            <div class="chart" id="heroRiver" aria-label="Animated cash river for a fictional demo company"></div>
+            <div class="s-tiles" id="heroTiles"></div>
+          </div>
+          <div class="s-badge b1" aria-hidden="true"><b>✓</b><span>Balanced every year</span></div>
+          <div class="s-badge b2" aria-hidden="true"><b>◆</b><span>Valuation ready</span></div>
+          <figcaption>Live from the demo company: revenue flows through costs to free cash flow, year by year.</figcaption>
+        </figure>
       </div>
-      <figure class="s-hero-v">
-        <div class="s-card">
-          <div class="s-card-h"><b id="heroTitle">Where the money goes</b><span class="s-years" id="heroYears" aria-hidden="true"></span></div>
-          <div class="chart" id="heroRiver" aria-label="Animated cash river for a fictional demo company"></div>
-          <div class="s-tiles" id="heroTiles"></div>
-        </div>
-        <figcaption>Live from the demo company: revenue flows through costs to free cash flow, year by year.</figcaption>
-      </figure>
+      <div class="s-wrap s-stats rv">
+        <div><b data-count="3">3</b><span>financial statements</span></div>
+        <div><b data-count="22">22</b><span>KPIs</span></div>
+        <div><b data-count="25">25</b><span>years of history and forecast</span></div>
+        <div><b data-count="2">2</b><span>languages</span></div>
+      </div>
     </section>
 
-    <section class="s-sec" id="features">
-      <h2>Everything a company model needs</h2>
+    <section class="s-sec s-wrap" id="who">
+      <p class="s-eyebrow rv">Who it’s for</p>
+      <h2 class="rv">One tool, three kinds of users</h2>
+      <div class="s-who">
+        <article class="s-w w1 rv"><span class="s-ic" aria-hidden="true">🏪</span><h3>Small companies</h3><p>Simple mode shows only the items a small business has. Type last year’s figures, set a few drivers and see your cash, profit and value.</p></article>
+        <article class="s-w w2 rv d1"><span class="s-ic" aria-hidden="true">📊</span><h3>Analysts</h3><p>Full mode gives every line, loans and leases, covenants, a WACC build-up, value per share and a sensitivity grid.</p></article>
+        <article class="s-w w3 rv d2"><span class="s-ic" aria-hidden="true">🏦</span><h3>Lenders and advisers</h3><p>Check whether a company can repay, how much financing it needs, and the risks found in its numbers, then share a clear PDF report.</p></article>
+      </div>
+    </section>
+
+    <section class="s-sec s-wrap" id="features">
+      <p class="s-eyebrow rv">Features</p>
+      <h2 class="rv">Everything a company model needs</h2>
       <div class="s-grid">
-        <article class="s-f"><span class="s-f-i" aria-hidden="true">↗</span><h3>Forecast in minutes</h3><p>Set a few drivers — revenue growth, margins, customer and supplier days — or go line by line, year by year. Build revenue from products as volume × price.</p></article>
-        <article class="s-f"><span class="s-f-i" aria-hidden="true">⚖</span><h3>Statements that always balance</h3><p>Income statement, balance sheet and a standard cash flow statement for up to 25 years. Every year balances and the cash flow ties to the change in cash.</p></article>
-        <article class="s-f"><span class="s-f-i" aria-hidden="true">◔</span><h3>22 KPIs</h3><p>Growth, margins, the cash conversion cycle, liquidity, leverage and returns — plus optional loan covenant tests marked pass or fail.</p></article>
-        <article class="s-f"><span class="s-f-i" aria-hidden="true">◆</span><h3>What the business is worth</h3><p>A DCF valuation with a WACC build-up, terminal value, value per share and a sensitivity grid.</p></article>
-        <article class="s-f"><span class="s-f-i" aria-hidden="true">✦</span><h3>Ask Claude</h3><p>Type a question or a change in plain words — “what if prices rise 5%?” — and Claude reads the model, explains it and updates the drivers. Every change can be undone.</p></article>
-        <article class="s-f"><span class="s-f-i" aria-hidden="true">▤</span><h3>Reports people understand</h3><p>A clean PDF report with a written summary, charts, the statements, KPIs and valuation. Export the data to Excel too.</p></article>
+        <article class="s-f c1 rv"><span class="s-f-i" aria-hidden="true">↗</span><h3>Forecast in minutes</h3><p>Set a few drivers — revenue growth, margins, customer and supplier days — or go line by line, year by year. Build revenue from products as volume × price.</p></article>
+        <article class="s-f c2 rv d1"><span class="s-f-i" aria-hidden="true">⚖</span><h3>Statements that always balance</h3><p>Income statement, balance sheet and a standard cash flow statement for up to 25 years. Every year balances and the cash flow ties to the change in cash.</p></article>
+        <article class="s-f c3 rv d2"><span class="s-f-i" aria-hidden="true">◔</span><h3>22 KPIs</h3><p>Growth, margins, the cash conversion cycle, liquidity, leverage and returns — plus optional loan covenant tests marked pass or fail.</p></article>
+        <article class="s-f c4 rv"><span class="s-f-i" aria-hidden="true">◆</span><h3>What the business is worth</h3><p>A DCF valuation with a WACC build-up, terminal value, value per share and a sensitivity grid.</p></article>
+        <article class="s-f c5 rv d1"><span class="s-f-i" aria-hidden="true">⚠</span><h3>Risks found for you</h3><p>The app reads the numbers, the industry and the company size, lists the risks and helps you plan how to avoid, transfer or hedge each one.</p></article>
+        <article class="s-f c6 rv d2"><span class="s-f-i" aria-hidden="true">✦</span><h3>Ask Claude</h3><p>Type a question or a change in plain words — “what if prices rise 5%?” — and Claude reads the model, explains it and updates the drivers. Every change can be undone.</p></article>
+        <article class="s-f c7 rv"><span class="s-f-i" aria-hidden="true">▤</span><h3>Reports people understand</h3><p>A clean PDF report with a written summary, charts, the statements, KPIs and valuation. Export the data to Excel too.</p></article>
+        <article class="s-f c8 rv d1"><span class="s-f-i" aria-hidden="true">ع</span><h3>English and Arabic</h3><p>Switch the whole app and the PDF report to Arabic with a right-to-left layout in one click.</p></article>
+        <article class="s-f c9 rv d2"><span class="s-f-i" aria-hidden="true">✂</span><h3>Fits each company</h3><p>Remove the items a company does not have and add your own, so the statements look like the company’s real accounts.</p></article>
       </div>
     </section>
 
-    <section class="s-sec s-how" id="how">
-      <h2>How it works</h2>
+    <section class="s-sec s-wrap" id="how">
+      <p class="s-eyebrow rv">How it works</p>
+      <h2 class="rv">From figures to answers in three steps</h2>
       <ol class="s-steps">
-        <li><b>Type your actuals.</b><span>The last 2–5 years of results. The app checks that each balance sheet balances.</span></li>
-        <li><b>Set the forecast.</b><span>Growth, costs as a share of revenue, working-capital days, capex and loans.</span></li>
-        <li><b>Read the results.</b><span>Statements, KPIs, the cash river and the valuation update as you type.</span></li>
+        <li class="rv"><b>Type your actuals.</b><span>The last 2–5 years of results. The app checks that each balance sheet balances.</span></li>
+        <li class="rv d1"><b>Set the forecast.</b><span>Growth, costs as a share of revenue, working-capital days, capex and loans.</span></li>
+        <li class="rv d2"><b>Read the results.</b><span>Statements, KPIs, the cash river and the valuation update as you type.</span></li>
       </ol>
-      <a class="s-btn s-btn-accent" href="app.html" data-open>Open the app →</a>
     </section>
 
-    <section class="s-sec s-privacy" id="privacy">
-      <h2>Your numbers stay with you</h2>
-      <p>Your model is saved in this browser only — nothing is uploaded unless you ask Claude a question, in which case the parts of the model Claude reads are sent to Anthropic to answer it. Save a copy to a file at any time, and open it on another device.</p>
+    <section class="s-sec s-wrap" id="privacy">
+      <div class="s-privacy rv">
+        <span class="s-lock" aria-hidden="true">🔒</span>
+        <div>
+          <h2>Your numbers stay with you</h2>
+          <p>Your model is saved in this browser only — nothing is uploaded unless you ask Claude a question, in which case the parts of the model Claude reads are sent to Anthropic to answer it. Save a copy to a file at any time, and open it on another device.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="s-final rv">
+      <div class="s-aurora soft" aria-hidden="true"><i class="a1"></i><i class="a3"></i></div>
+      <h2>Ready to see your company clearly?</h2>
+      <p>Open the demo now, then build your own model in minutes.</p>
+      <a class="s-btn s-btn-light s-btn-lg" href="app.html" data-open>Open the app →</a>
     </section>
   </main>
 
