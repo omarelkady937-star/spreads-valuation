@@ -23,8 +23,8 @@
   // ---------------------------------------------------------------- forecast methods
   const M = {
     growth: 'Growth %', value: 'Amount', flat: 'Hold last year', pctSales: '% of revenue', pctCogs: '% of cost of sales',
-    daysSales: 'Days of revenue', daysCogs: 'Days of cost of sales', daysCogsSga: 'Days of costs (cost of sales + SG&A)',
-    pctGrossPlant: '% of depreciable PP&E (buildings + machinery)', pctOtherIntang: '% of intangible assets',
+    daysSales: 'Days of revenue', daysCogs: 'Days of cost of sales', daysCogsSga: 'Days of costs (cost of sales + running costs)',
+    pctGrossPlant: '% of buildings and equipment', pctOtherIntang: '% of intangible assets',
     taxRate: 'Tax rate % of profit before tax', payout: 'Payout % of net profit',
     rateSecurities: 'Yield % on short-term investments', pctTax: '% of income tax'
   };
@@ -42,41 +42,41 @@
     L('sales', 'Revenue', 'is', 1, 'in', ['growth', 'value', 'flat']),
     L('cogs', 'Cost of sales', 'is', -1, 'in', ['pctSales', 'value']),
     L('grossProfit', 'Gross profit', 'is', 1, 'calc', null, { total: 1 }),
-    L('sga', 'Selling, general & admin expenses', 'is', -1, 'in', ['pctSales', 'value']),
+    L('sga', 'Running costs (salaries, rent, admin)', 'is', -1, 'in', ['pctSales', 'value']),
     L('rnd', 'Research & development', 'is', -1, 'in', ['pctSales', 'value']),
     L('provisions', 'Other operating expenses', 'is', -1, 'in', ['pctSales', 'value']),
     L('depOpex', 'Depreciation', 'is', -1, 'in', ['pctGrossPlant', 'value']),
     L('otherAmort', 'Amortisation', 'is', -1, 'in', ['pctOtherIntang', 'value']),
-    L('ebit', 'Operating profit (EBIT)', 'is', 1, 'calc', null, { total: 1 }),
+    L('ebit', 'Operating profit', 'is', 1, 'calc', null, { total: 1 }),
     L('intIncome', 'Finance income', 'is', 1, 'in', ['rateSecurities', 'value']),
-    L('interest', 'Finance costs (interest)', 'is', -1, 'sched', null, { src: 'Loans' }),
+    L('interest', 'Loan interest', 'is', -1, 'sched', null, { src: 'Loans' }),
     L('otherIncome', 'Other income / (expense)', 'is', 1, 'in', V, { signed: 1 }),
     L('gainSale', 'Gain / (loss) on asset sales', 'is', 1, 'sched', null, { signed: 1, src: 'Capex › disposals' }),
     L('npbt', 'Profit before tax', 'is', 1, 'calc', null, { total: 1 }),
     L('currentTax', 'Income tax', 'is', -1, 'in', ['taxRate', 'value']),
     L('npaui', 'Net profit', 'is', 1, 'calc', null, { grand: 1 }),
-    L('commonDiv', 'Dividends', 'is', -1, 'in', ['payout', 'value']),
+    L('commonDiv', 'Owner withdrawals (dividends)', 'is', -1, 'in', ['payout', 'value']),
     L('otherAdj', 'Other changes in retained earnings', 'is', 1, 'in', V, { signed: 1 }),
-    L('chgRE', 'Change in retained earnings', 'is', 1, 'calc', null, { total: 1 }),
+    L('chgRE', 'Profit kept in the business', 'is', 1, 'calc', null, { total: 1 }),
     L('stockPrice', 'Share price (year end)', 'memo', 1, 'in', ['flat', 'value', 'growth'], { raw: 1 }),
     L('shares', 'Shares outstanding', 'memo', 1, 'in', F, { raw: 1 }),
 
     // ---- assets
-    L('cash', 'Cash and cash equivalents', 'ca', 1, 'in', ['pctSales', 'value', 'flat']),
+    L('cash', 'Cash in hand and bank', 'ca', 1, 'in', ['pctSales', 'value', 'flat']),
     L('mktSec', 'Short-term investments', 'ca', 1, 'in', F),
-    L('excessSec', 'Surplus cash invested (balancing item)', 'ca', 1, 'calc'),
-    L('ar', 'Trade receivables', 'ca', 1, 'in', ['daysSales', 'pctSales', 'value']),
-    L('inventory', 'Inventory', 'ca', 1, 'in', ['daysCogs', 'pctSales', 'value']),
+    L('excessSec', 'Extra cash built up', 'ca', 1, 'calc'),
+    L('ar', 'Owed by customers (receivables)', 'ca', 1, 'in', ['daysSales', 'pctSales', 'value']),
+    L('inventory', 'Stock (inventory)', 'ca', 1, 'in', ['daysCogs', 'pctSales', 'value']),
     L('advPay', 'Advances to suppliers', 'ca', 1, 'in', ['pctCogs', 'value', 'flat']),
     L('otherCA', 'Other current assets', 'ca', 1, 'in', ['pctSales', 'value', 'flat']),
     L('tca', 'Total current assets', 'ca', 1, 'calc', null, { total: 1 }),
     L('land', 'Land', 'fa', 1, 'sched', null, { src: 'Capex' }),
-    L('building', 'Buildings', 'fa', 1, 'sched', null, { src: 'Capex' }),
-    L('machinery', 'Machinery & equipment', 'fa', 1, 'sched', null, { src: 'Capex' }),
+    L('building', 'Buildings & shop fit-out', 'fa', 1, 'sched', null, { src: 'Capex' }),
+    L('machinery', 'Equipment, vehicles & furniture', 'fa', 1, 'sched', null, { src: 'Capex' }),
     L('cip', 'Other / work in progress', 'fa', 1, 'sched', null, { src: 'Capex' }),
-    L('grossPlant', 'Gross PP&E', 'fa', 1, 'calc', null, { sub: 1 }),
+    L('grossPlant', 'Fixed assets at cost', 'fa', 1, 'calc', null, { sub: 1 }),
     L('accumDep', 'Less: accumulated depreciation', 'fa', -1, 'sched', null, { src: 'Prior + depreciation − disposals' }),
-    L('netPPE', 'Net PP&E', 'fa', 1, 'calc', null, { total: 1 }),
+    L('netPPE', 'Fixed assets, net', 'fa', 1, 'calc', null, { total: 1 }),
     L('investments', 'Long-term investments', 'nca', 1, 'in', F),
     L('otherTangible', 'Other non-current assets', 'nca', 1, 'in', F),
     L('otherIntang', 'Intangible assets (incl. goodwill)', 'nca', 1, 'in', F),
@@ -85,21 +85,21 @@
     L('totalAssets', 'TOTAL ASSETS', 'nca', 1, 'calc', null, { grand: 1 }),
 
     // ---- liabilities and equity
-    L('debtCurrent', 'Short-term borrowings & current portion of loans', 'cl', 1, 'sched', null, { src: 'Loans' }),
-    L('ap', 'Trade payables', 'cl', 1, 'in', ['daysCogs', 'pctSales', 'value']),
+    L('debtCurrent', 'Loans due within a year', 'cl', 1, 'sched', null, { src: 'Loans' }),
+    L('ap', 'Owed to suppliers (payables)', 'cl', 1, 'in', ['daysCogs', 'pctSales', 'value']),
     L('taxPayable', 'Income tax payable', 'cl', 1, 'in', ['pctTax', 'value', 'flat']),
-    L('accruedExp', 'Accrued expenses', 'cl', 1, 'in', ['daysCogsSga', 'pctSales', 'value']),
+    L('accruedExp', 'Unpaid bills (accrued expenses)', 'cl', 1, 'in', ['daysCogsSga', 'pctSales', 'value']),
     L('downPay', 'Customer advances', 'cl', 1, 'in', ['pctSales', 'value', 'flat']),
     L('otherCL', 'Other current liabilities', 'cl', 1, 'in', F),
     L('tcl', 'Total current liabilities', 'cl', 1, 'calc', null, { total: 1 }),
-    L('debtNonCurrent', 'Long-term borrowings', 'ncl', 1, 'sched', null, { src: 'Loans' }),
+    L('debtNonCurrent', 'Loans due after a year', 'ncl', 1, 'sched', null, { src: 'Loans' }),
     L('otherNCL', 'Other non-current liabilities (provisions, deferred tax)', 'ncl', 1, 'in', F),
-    L('fundingGap', 'Financing needed (cash shortfall, balancing item)', 'ncl', 1, 'calc'),
+    L('fundingGap', 'Cash shortfall to finance', 'ncl', 1, 'calc'),
     L('totalLiab', 'TOTAL LIABILITIES', 'ncl', 1, 'calc', null, { total: 1 }),
-    L('common', 'Share capital', 'eq', 1, 'in', F),
+    L('common', 'Owner’s capital', 'eq', 1, 'in', F),
     L('apic', 'Share premium', 'eq', 1, 'in', F),
-    L('reOpening', 'Retained earnings — opening', 'eq', 1, 'calc', null, { firstInput: 1 }),
-    L('reClosing', 'Retained earnings — closing', 'eq', 1, 'calc', null, { sub: 1 }),
+    L('reOpening', 'Profits kept so far, start of year', 'eq', 1, 'calc', null, { firstInput: 1 }),
+    L('reClosing', 'Profits kept so far, end of year', 'eq', 1, 'calc', null, { sub: 1 }),
     L('otherReserves', 'Reserves (legal, general, other)', 'eq', 1, 'in', F, { signed: 1 }),
     L('totalEquity', 'TOTAL EQUITY', 'eq', 1, 'calc', null, { total: 1 }),
     L('totalLE', 'TOTAL LIABILITIES & EQUITY', 'eq', 1, 'calc', null, { grand: 1 }),
@@ -108,15 +108,15 @@
   // Every forecast line can also simply grow from last year: value = prior × (1 + rate).
   LINES.forEach(l => { if (l.kind === 'in' && l.methods && l.methods.indexOf('growth') < 0) l.methods = l.methods.concat('growth'); });
   const BY = {}; LINES.forEach(l => { BY[l.key] = l; });
-  const SECTIONS = { is: 'Income statement', memo: 'Share data', ca: 'Current assets', fa: 'Property, plant & equipment', nca: 'Other assets', cl: 'Current liabilities', ncl: 'Non-current liabilities', eq: 'Equity' };
+  const SECTIONS = { is: 'Income statement', memo: 'Share data', ca: 'Current assets', fa: 'Fixed assets', nca: 'Other assets', cl: 'Current liabilities', ncl: 'Long-term liabilities', eq: 'Owner’s equity' };
 
   // ---------------------------------------------------------------- user-added line items
   // state.customLines = [{ id, name, place }]; each becomes an input line `c_<id>` placed after `after`
   // and summed into the matching total (and its change into the cash flow).
   const CUSTOM_PLACES = {
     // new lines default to "hold last year" so they never vanish from the forecast before a driver is set
-    opex:  { st: 'is',  after: 'otherAmort',    sign: -1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Operating cost (above EBIT)' },
-    other: { st: 'is',  after: 'otherIncome',   sign: 1, signed: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Other income / (expense) (below EBIT)' },
+    opex:  { st: 'is',  after: 'otherAmort',    sign: -1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Operating cost' },
+    other: { st: 'is',  after: 'otherIncome',   sign: 1, signed: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Other income / (expense)' },
     ca:    { st: 'ca',  after: 'otherCA',       sign: 1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Current asset' },
     nca:   { st: 'nca', after: 'otherTangible', sign: 1, methods: ['flat', 'value', 'growth', 'pctSales'], title: 'Non-current asset' },
     cl:    { st: 'cl',  after: 'otherCL',       sign: 1, methods: ['flat', 'pctSales', 'value', 'growth'], title: 'Current liability' },
@@ -436,32 +436,32 @@
   // kind: 'sub' subtotal, 'total' section total, 'grand' net change, 'memo' memo line, 'check' reconciliation
   const CF_ROWS = [
     ['npaui', 'Net profit', '', 'op'],
-    ['addDA', '+ Depreciation & amortisation', '', 'op'],
+    ['addDA', '+ Depreciation (not paid in cash)', '', 'op'],
     ['lessGain', '− Gain on asset sales', '', 'op'],
     ['addPik', '+ Interest added to loans (non-cash)', '', 'op'],
-    ['chgAR', '(Increase) / decrease in trade receivables', '', 'op'],
-    ['chgInv', '(Increase) / decrease in inventory', '', 'op'],
-    ['chgAdv', '(Increase) / decrease in advances to suppliers', '', 'op'],
-    ['chgOtherCA', '(Increase) / decrease in other current assets', '', 'op'],
-    ['chgAP', 'Increase / (decrease) in trade payables', '', 'op'],
-    ['chgAccrued', 'Increase / (decrease) in accrued expenses', '', 'op'],
-    ['chgDownPay', 'Increase / (decrease) in customer advances', '', 'op'],
-    ['chgTaxPay', 'Increase / (decrease) in income tax payable', '', 'op'],
-    ['chgOtherCL', 'Increase / (decrease) in other current liabilities', '', 'op'],
+    ['chgAR', 'Change in money owed by customers', '', 'op'],
+    ['chgInv', 'Change in stock', '', 'op'],
+    ['chgAdv', 'Change in advances to suppliers', '', 'op'],
+    ['chgOtherCA', 'Change in other current assets', '', 'op'],
+    ['chgAP', 'Change in money owed to suppliers', '', 'op'],
+    ['chgAccrued', 'Change in unpaid bills', '', 'op'],
+    ['chgDownPay', 'Change in customer advances', '', 'op'],
+    ['chgTaxPay', 'Change in tax still to pay', '', 'op'],
+    ['chgOtherCL', 'Change in other current liabilities', '', 'op'],
     ['chgCustomCur', 'Change in your added current items', '', 'op'],
     ['chgWC', 'Change in working capital', 'sub', 'op'],
     ['cfo', 'Cash from operating activities', 'total', 'op'],
-    ['capex', 'Purchase of property, plant & equipment (net of disposals)', '', 'inv'],
+    ['capex', 'Equipment and buildings bought', '', 'inv'],
     ['chgIntang', 'Purchase of intangible assets', '', 'inv'],
     ['chgInvestments', '(Increase) / decrease in long-term investments', '', 'inv'],
-    ['chgMktSec', '(Increase) / decrease in short-term investments', '', 'inv'],
+    ['chgMktSec', '(Set aside) / used from extra cash', '', 'inv'],
     ['chgOtherNCA', '(Increase) / decrease in other non-current assets', '', 'inv'],
     ['chgCustomNCA', 'Change in your added non-current assets', '', 'inv'],
     ['cfi', 'Cash from investing activities', 'total', 'inv'],
     ['chgDebt', 'Borrowings raised / (repaid), net', '', 'fin'],
-    ['chgGap', 'Financing needed (cash shortfall)', '', 'fin'],
-    ['equityIssued', 'Share capital issued', '', 'fin'],
-    ['dividends', 'Dividends paid', '', 'fin'],
+    ['chgGap', 'Cash shortfall to finance', '', 'fin'],
+    ['equityIssued', 'Money put in by the owner', '', 'fin'],
+    ['dividends', 'Owner withdrawals', '', 'fin'],
     ['chgOtherNCL', 'Change in other non-current liabilities', '', 'fin'],
     ['chgCustomNCL', 'Change in your added non-current liabilities', '', 'fin'],
     ['otherEquity', 'Other equity movements', '', 'fin'],
@@ -469,7 +469,7 @@
     ['netCashFlow', 'Net change in cash', 'grand', ''],
     ['chgCash', 'Change in balance-sheet cash', '', ''],
     ['reconcile', 'Reconciliation (should be 0)', 'check', ''],
-    ['fcf', 'Free cash flow (operating cash less investment in PP&E and intangibles)', 'memo', '']
+    ['fcf', 'Cash left after running costs and equipment (free cash flow)', 'memo', '']
   ];
 
   function cashFlow(S, N, pik, CK) {
@@ -529,6 +529,10 @@
   ];
   const RATIO_INDEX = {}; RATIO_GROUPS.forEach(g => g[1].forEach(r => { RATIO_INDEX[r[0]] = { label: r[1], fmt: r[2], group: g[0] }; }));
 
+  // The KPIs shown: earnings per share and similar measures matter for listed companies, not for micro and small ones.
+  const KPI_SKIP = { ebitdaGrowth: 1, assetUtil: 1, roce: 1, eps: 1 };
+  const KPI_GROUPS = RATIO_GROUPS.map(g => [g[0], g[1].filter(r => !KPI_SKIP[r[0]])]);
+
   /** Borrowings counted as debt: loans, leases, revolver, and any financing still needed. */
   function fundedDebt(S, i) { return S.debtCurrent[i] + S.debtNonCurrent[i] + S.fundingGap[i]; }
   function ebitdaAt(S, i) { return S.ebit[i] - S.depOpex[i] - S.otherAmort[i]; }
@@ -585,7 +589,7 @@
     const v = Object.assign({}, state.valuation || {}, override || {});
     const { H, P, V: S, cf } = res;
     const w = wacc(v);
-    // Simple mode (small companies): one required return replaces the WACC build-up, and value is for the whole business, not per share
+    // Micro and small companies: one required return replaces the WACC build-up, and value is for the whole business, not per share
     const simple = !!(state.meta && state.meta.mode === 'simple');
     const set = x => x !== undefined && x !== '' && x !== null;
     const r = set(v.waccOverride) ? num(v.waccOverride) / 100 : simple && set(v.simpleRate) ? num(v.simpleRate) / 100 : w.wacc;
@@ -688,7 +692,7 @@
   }
 
   return {
-    MODEL_VERSION, LINES, BY, SECTIONS, METHODS: M, PCT_METHODS, CF_ROWS, RATIO_GROUPS, RATIO_INDEX,
+    MODEL_VERSION, LINES, BY, SECTIONS, METHODS: M, PCT_METHODS, CF_ROWS, RATIO_GROUPS, KPI_GROUPS, RATIO_INDEX,
     dims, run, dcf, dcfSensitivity, wacc, histAverage, fundedDebt, CUSTOM_PLACES, customLines, linesFor, byFor
   };
 });

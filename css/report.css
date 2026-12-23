@@ -95,7 +95,8 @@ html[dir="rtl"] #report .r-notes { padding-left: 0; padding-right: 18px; }
 
 #report .r-risk td { white-space: normal; vertical-align: top; text-align: start !important; font-size: 7.6pt; line-height: 1.35; padding: 3px 5px; }
 #report .r-risk th { text-align: start !important; }
-#report .r-risk td:first-child { width: 24%; }
+#report .r-risk td:first-child { width: 14%; } #report .r-risk td:nth-child(2) { width: 38%; }
 #report .r-risk .r-sug { color: #777; font-style: italic; }
 #report .r-lv { font-weight: 700; white-space: nowrap !important; }
 #report .r-lv.crit { color: #b23a2e; } #report .r-lv.high { color: #d85a30; } #report .r-lv.med { color: #a8740f; } #report .r-lv.low { color: #0f6e56; }
+#report .r-two { grid-template-columns: 1fr 1.4fr; }

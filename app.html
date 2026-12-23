@@ -5,7 +5,7 @@
   <!-- maximum-scale stops iOS from zooming in when a number cell is tapped; pinch-zoom still works -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Spreads &amp; Valuation — your model</title>
-  <meta name="description" content="Company financial model: actuals, forecast, statements, KPIs and DCF valuation.">
+  <meta name="description" content="Forecast, cash, business value, risks and a growth plan for micro and small companies.">
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -47,7 +47,7 @@
             <button data-cmd="exportCsv" role="menuitem">Export data to Excel (CSV)</button>
             <hr>
             <button data-cmd="blank" role="menuitem">New blank model</button>
-            <button data-cmd="demo" role="menuitem">Load the demo company</button>
+            <button data-cmd="demo" role="menuitem">Open the example company</button>
           </div>
         </details>
         <button class="primary" data-cmd="pdf" title="Create a PDF report" aria-label="PDF report">
@@ -59,19 +59,21 @@
     </header>
 
     <div class="shell">
-      <nav class="sidebar" id="tabs" aria-label="Model steps">
-        <button data-tab="dashboard"><span class="ic">◎</span><span class="nm">Overview</span><span class="st" data-status="dashboard"></span></button>
-        <div class="nav-h">Build</div>
-        <button data-tab="spread"><span class="num">1</span><span class="nm" title="Company &amp; actuals">Actuals</span><span class="st" data-status="spread"></span></button>
-        <button data-tab="assume"><span class="num">2</span><span class="nm" title="Forecast assumptions">Forecast</span><span class="st" data-status="assume"></span></button>
-        <button data-tab="segments"><span class="num">3</span><span class="nm" title="Revenue by product (optional)">Products</span><span class="st" data-status="segments"></span></button>
-        <button data-tab="fixed"><span class="num">4</span><span class="nm" title="Investment (capex)">Capex</span><span class="st" data-status="fixed"></span></button>
-        <button data-tab="debt"><span class="num">5</span><span class="nm" title="Loans &amp; financing">Loans</span><span class="st" data-status="debt"></span></button>
-        <div class="nav-h">Results</div>
-        <button data-tab="statements"><span class="ic">▤</span><span class="nm" title="Financial statements">Statements</span><span class="st" data-status="statements"></span></button>
-        <button data-tab="ratios"><span class="ic">⚖</span><span class="nm">KPIs</span><span class="st" data-status="ratios"></span></button>
-        <button data-tab="valuation"><span class="ic">◆</span><span class="nm">Valuation</span><span class="st" data-status="valuation"></span></button>
+      <nav class="sidebar" id="tabs" aria-label="Pages">
+        <button data-tab="dashboard"><span class="ic">◎</span><span class="nm">Summary</span><span class="st" data-status="dashboard"></span></button>
+        <div class="nav-h">Enter your numbers</div>
+        <button data-tab="spread"><span class="num">1</span><span class="nm">Past results</span><span class="st" data-status="spread"></span></button>
+        <button data-tab="assume"><span class="num">2</span><span class="nm">Forecast</span><span class="st" data-status="assume"></span></button>
+        <button data-tab="segments"><span class="num">3</span><span class="nm">Products</span><span class="st" data-status="segments"></span></button>
+        <button data-tab="fixed"><span class="num">4</span><span class="nm">Equipment</span><span class="st" data-status="fixed"></span></button>
+        <button data-tab="debt"><span class="num">5</span><span class="nm">Loans &amp; cash</span><span class="st" data-status="debt"></span></button>
+        <div class="nav-h">See the results</div>
+        <button data-tab="statements"><span class="ic">▤</span><span class="nm">Financial statements</span><span class="st" data-status="statements"></span></button>
+        <button data-tab="ratios"><span class="ic">◔</span><span class="nm">Key ratios</span><span class="st" data-status="ratios"></span></button>
+        <button data-tab="valuation"><span class="ic">◆</span><span class="nm">Business value</span><span class="st" data-status="valuation"></span></button>
+        <div class="nav-h">Improve</div>
         <button data-tab="risks"><span class="ic">⚠</span><span class="nm">Risks</span><span class="st" data-status="risks"></span></button>
+        <button data-tab="grow"><span class="ic">↗</span><span class="nm">Growth plan</span><span class="st" data-status="grow"></span></button>
       </nav>
 
       <div class="content">
@@ -89,6 +91,7 @@
   <script src="js/store.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/risks.js"></script>
+  <script src="js/grow.js"></script>
   <script src="js/report.js"></script>
   <script src="js/app.js"></script>
   <script src="js/assistant.js"></script>

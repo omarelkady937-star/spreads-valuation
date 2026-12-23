@@ -27,19 +27,19 @@
     const uses = [
       { name: 'Tax', value: -V.currentTax[i], kind: 'use' },
       { name: 'Interest & other', value: Math.max(0, -(V.npbt[i] - V.ebit[i])), kind: 'use' },
-      { name: 'Investment', value: Math.max(0, -(cf.capex[i] + cf.chgIntang[i])), kind: 'use' },
-      { name: 'Working capital', value: Math.max(0, -cf.chgWC[i]), kind: 'use' },
-      { name: 'Free cash flow', value: Math.max(0, cf.fcf[i]), kind: 'cash' }
+      { name: 'Equipment', value: Math.max(0, -(cf.capex[i] + cf.chgIntang[i])), kind: 'use' },
+      { name: 'Stock & unpaid invoices', value: Math.max(0, -cf.chgWC[i]), kind: 'use' },
+      { name: 'Cash left', value: Math.max(0, cf.fcf[i]), kind: 'cash' }
     ].filter(u => u.value > 0.5);
     return {
       revenue: rev,
-      flows1: [{ name: 'Cost of sales', value: cogs, kind: 'cost' }, { name: 'Operating costs', value: Math.max(0, rev - cogs - ebitda), kind: 'cost' }, { name: 'EBITDA', value: ebitda, kind: 'cash' }],
+      flows1: [{ name: 'Cost of sales', value: cogs, kind: 'cost' }, { name: 'Operating costs', value: Math.max(0, rev - cogs - ebitda), kind: 'cost' }, { name: 'Operating cash profit', value: ebitda, kind: 'cash' }],
       uses
     };
   }
 
   const years = [];
-  for (let i = res.H; i < res.N; i += 2) years.push(i);
+  for (let i = res.H; i < res.N; i++) years.push(i);
   let k = 0;
   function draw() {
     const i = years[k];
@@ -48,9 +48,9 @@
     BudgetCharts.cashRiver($('heroRiver'), riverData(i), short);
     $('heroTiles').innerHTML = [
       ['Revenue', short(res.V.sales[i])],
-      ['EBITDA margin', pct(res.ratios.ebitdaPct[i])],
-      ['Free cash flow', short(res.cf.fcf[i])],
-      ['Cash cycle', Math.round(res.ratios.ccc[i]) + ' days']
+      ['Net profit', short(res.V.npaui[i])],
+      ['Cash left', short(res.cf.fcf[i])],
+      ['Business value', short(res.dcf.bridge.equity)]
     ].map(t => '<div><small>' + t[0] + '</small><b>' + t[1] + '</b></div>').join('');
   }
   draw();

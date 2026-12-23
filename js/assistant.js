@@ -43,12 +43,14 @@
       case 'income_statement': return Object.assign(base, { rows: lineRows(res, ['is', 'memo']) });
       case 'balance_sheet': return Object.assign(base, { rows: lineRows(res, ['ca', 'fa', 'nca', 'cl', 'ncl', 'eq']).concat([{ key: 'check', label: 'Balance check (assets − liabilities & equity)', values: V.check.map(round) }]) });
       case 'cash_flow': return Object.assign(base, { rows: SV.CF_ROWS.map(r => ({ key: r[0], label: r[1], values: res.cf[r[0]].map(round) })).filter(r => r.values.some(v => v && Math.abs(v) > 0.5)) });
-      case 'ratios': return Object.assign(base, { groups: SV.RATIO_GROUPS.map(g => ({ group: g[0], ratios: g[1].map(r => ({ key: r[0], label: r[1], format: r[2], values: res.ratios[r[0]].map(v => (isFinite(v) ? Math.round(v * 10000) / 10000 : null)) })) })),
+      case 'ratios': return Object.assign(base, { groups: SV.KPI_GROUPS.map(g => ({ group: g[0], ratios: g[1].map(r => ({ key: r[0], label: r[1], format: r[2], values: res.ratios[r[0]].map(v => (isFinite(v) ? Math.round(v * 10000) / 10000 : null)) })) })),
         covenants: res.covenants.map(c => ({ test: c.label + ' ' + c.op + ' ' + c.threshold, results: c.results })) });
-      case 'valuation': return Object.assign(base, { valuation_inputs: st.valuation, wacc: round(d.wacc * 100), cost_of_equity_pct: round(d.waccBuild.ke * 100),
-        fcff: d.rows.year.map((y, k) => ({ year: y, ebit: round(d.rows.ebit[k]), tax: round(d.rows.taxOnEbit[k]), da: round(d.rows.da[k]), capex: round(d.rows.capex[k]), change_wc: round(d.rows.chgWC[k]), fcff: round(d.rows.fcff[k]), pv: round(d.rows.pv[k]) })),
-        terminal_value: round(d.tv), pv_terminal_value: round(d.pvTV), enterprise_value: round(d.ev), bridge: d.bridge, equity_value: round(d.bridge.equity),
-        shares: d.shares, value_per_share: round(d.perShare), share_price: d.price, upside_pct: round(d.upside * 100), terminal_share_of_ev_pct: round(d.tvShare * 100) });
+      case 'valuation': { const v = st.valuation; return Object.assign(base, { valuation_inputs: { required_return: v.simpleRate, growth: v.growth, terminal: v.terminal, exitMultiple: v.exitMultiple, taxRate: v.taxRate }, required_return_used_pct: round(d.wacc * 100),
+        cash_flows: d.rows.year.map((y, k) => ({ year: y, operating_profit: round(d.rows.ebit[k]), tax: round(d.rows.taxOnEbit[k]), depreciation: round(d.rows.da[k]), equipment: round(d.rows.capex[k]), change_wc: round(d.rows.chgWC[k]), cash_earned: round(d.rows.fcff[k]), worth_today: round(d.rows.pv[k]) })),
+        value_of_later_years: round(d.pvTV), value_before_loans: round(d.ev), loans: round(d.bridge.debt), cash: round(d.bridge.cash), business_value: round(d.bridge.equity), later_years_share_pct: round(d.tvShare * 100) }); }
+      case 'growth': { const lad = SVGrow.ladder(st, res), be = SVGrow.breakEven(res, res.H - 1);
+        return Object.assign(base, { note: 'Growth steps judged from the last actual year, the sales needed to cover costs, and ideas tested on a copy of the model (effect on first-forecast-year profit and cash, and on business value).', steps: lad.steps.map(x => ({ title: x.title, reached: x.ok, now: x.now, advice: x.todo })), next_step: lad.next == null ? 'all reached' : lad.steps[lad.next].title,
+          break_even_sales_per_month: round(be.month), actual_sales_per_month: round(be.salesMonth), ideas: SVGrow.ideas(st, res).map(x => ({ idea: x.title, size: x.size + (x.unit === '%' ? '%' : ' days'), chosen: x.on, profit: round(x.effect.profit), cash: round(x.effect.cash), business_value: round(x.effect.value), how: x.how })) }); }
       case 'assumptions': return Object.assign(base, { forecast_years: res.years.slice(res.H), note: 'Percent methods take numbers like 65 for 65%. Days methods take days. "flat" holds last year. "growth" = last year × (1 + rate).',
         drivers: res.lines.filter(l => l.kind === 'in' && l.methods).map(l => { const a = st.assume[l.key] || {}; return { line: l.key, label: l.label, method: a.method || l.def, allowed_methods: l.methods, values: (a.values || []).slice(0, res.P), last_actual: round(V[l.key][res.H - 1]), historical_average_for_method: round(SV.histAverage(res, l.key, a.method || l.def)) }; }) });
       case 'debt': return Object.assign(base, {
@@ -60,9 +62,8 @@
       case 'fixed_assets': return Object.assign(base, { additions: st.fixedAssets.additions, disposals: st.fixedAssets.disposals, gross_plant: V.grossPlant.map(round), net_ppe: V.netPPE.map(round), depreciation: V.depOpex.map(x => round(-x)) });
       case 'risks': {
         const sz = SVRisks.sizeOf(st, res);
-        return Object.assign(base, { industry: st.meta.industry || 'not set', size: sz.key, size_is_automatic: sz.isAuto, note: 'Score = likelihood (1-5) x impact (1-5). Each risk has the user plan to avoid, transfer and hedge it (empty = no plan yet) and a suggested plan.',
-          risks: SVRisks.all(st, res).filter(r => !r.off).map(r => ({ title: r.title, source: r.source, category: r.cat, why: r.why, likelihood: r.like, impact: r.impact, score: r.score, level: r.level.k,
-            plan: { avoid: r.avoid, transfer: r.transfer, hedge: r.hedge, owner: r.owner }, suggested: r.sug })) });
+        return Object.assign(base, { industry: st.meta.industry || 'not set', size: sz.key, size_is_automatic: sz.isAuto, note: 'Each risk has a type, a level, how the user will avoid it (empty = not written yet) and a suggested way to avoid it.',
+          risks: SVRisks.all(st, res).filter(r => !r.off).map(r => ({ title: r.title, type: r.cat, source: r.source, why: r.why, level: r.auto ? r.level.k : null, how_to_avoid: r.avoid, suggested_how_to_avoid: r.sug })) });
       }
       case 'checks': {
         const out = [];
@@ -71,20 +72,20 @@
         return Object.assign(base, { issues: out, financing_needed_by_year: V.fundingGap.slice(res.H).map(round) });
       }
       default: { // overview
-        return Object.assign(base, { summary: SVReport.story(st, res).map(s => s.replace(/<[^>]+>/g, '')), key: { value_per_share: round(d.perShare), share_price: d.price, enterprise_value: round(d.ev), equity_value: round(d.bridge.equity), wacc_pct: round(d.wacc * 100),
+        return Object.assign(base, { summary: SVReport.story(st, res).map(s => s.replace(/<[^>]+>/g, '')), key: { business_value: round(d.bridge.equity), value_before_loans: round(d.ev), required_return_pct: round(d.wacc * 100),
           revenue: V.sales.map(round), ebitda_margin_pct: res.ratios.ebitdaPct.map(v => round(v * 100)), net_profit: V.npaui.map(round), free_cash_flow: res.cf.fcf.map(round), financing_needed: V.fundingGap.map(round) }, pages: app().pages() });
       }
     }
   }
   function keyFigures() {
     const r = app().res(), d = r.dcf;
-    return { value_per_share: round(d.perShare), enterprise_value: round(d.ev), equity_value: round(d.bridge.equity), peak_financing_needed: round(Math.max.apply(null, r.V.fundingGap.slice(r.H))),
+    return { business_value: round(d.bridge.equity), first_forecast_year_profit: round(r.V.npaui[r.H]), peak_financing_needed: round(Math.max.apply(null, r.V.fundingGap.slice(r.H))),
       model_balanced: !r.V.check.some(x => Math.abs(x) > 0.5) };
   }
 
   // ------------------------------------------------------------------ tools
-  const SECTIONS = ['overview', 'income_statement', 'balance_sheet', 'cash_flow', 'ratios', 'valuation', 'assumptions', 'debt', 'fixed_assets', 'checks', 'risks'];
-  const VAL_FIELDS = { rf: 'n', beta: 'n', erp: 'n', crp: 'n', sizePrem: 'n', costDebt: 'n', taxRate: 'n', debtWeight: 'n', growth: 'n', exitMultiple: 'n', terminal: ['gordon', 'exit'], midYear: 'b', addInvestments: 'b' };
+  const SECTIONS = ['overview', 'income_statement', 'balance_sheet', 'cash_flow', 'ratios', 'valuation', 'assumptions', 'debt', 'fixed_assets', 'checks', 'risks', 'growth'];
+  const VAL_FIELDS = { simpleRate: 'n', taxRate: 'n', growth: 'n', exitMultiple: 'n', terminal: ['gordon', 'exit'] };
   const TOOLS = [
     { name: 'get_model_data', eager_input_streaming: true,
       description: 'Read the current financial model. Always call this before answering questions about numbers; never guess figures. Sections: overview (summary + key figures), income_statement, balance_sheet, cash_flow, ratios (the KPIs, incl. loan covenant results), valuation (DCF), assumptions (every forecast driver with its method, allowed methods, values and historical average), debt (loans, credit line (id revolver), leases, financing needed), fixed_assets, checks (balance and reconciliation problems).',
@@ -93,14 +94,14 @@
       description: 'Change forecast drivers. Each change names a line key (from get_model_data assumptions), optionally a new method (must be one of that line\'s allowed_methods), and either `values` (one number per forecast year, first year first) or `value` (same number for every year). Percent methods take numbers like 12 for 12%. Changes apply immediately; the user can undo them. Only change what the user asked for.',
       input_schema: { type: 'object', properties: { changes: { type: 'array', items: { type: 'object', properties: { line: { type: 'string' }, method: { type: 'string' }, value: { type: 'number' }, values: { type: 'array', items: { type: 'number' } } }, required: ['line'], additionalProperties: false } } }, required: ['changes'], additionalProperties: false } },
     { name: 'update_valuation_inputs', eager_input_streaming: true,
-      description: 'Change DCF inputs. Percent fields are numbers like 21 for 21%: rf (risk-free), erp (equity risk premium), crp (country premium), sizePrem, costDebt (pre-tax), taxRate, debtWeight (target debt/capital), growth (perpetual growth). beta and exitMultiple are plain numbers. terminal is "gordon" or "exit". midYear and addInvestments are booleans.',
-      input_schema: { type: 'object', properties: { rf: { type: 'number' }, beta: { type: 'number' }, erp: { type: 'number' }, crp: { type: 'number' }, sizePrem: { type: 'number' }, costDebt: { type: 'number' }, taxRate: { type: 'number' }, debtWeight: { type: 'number' }, growth: { type: 'number' }, exitMultiple: { type: 'number' }, terminal: { type: 'string', enum: ['gordon', 'exit'] }, midYear: { type: 'boolean' }, addInvestments: { type: 'boolean' } }, additionalProperties: false } },
+      description: 'Change the inputs of the business value. Numbers like 25 for 25%: simpleRate (the required return a year), taxRate, growth (long-term growth). exitMultiple is a plain number of years of cash profit. terminal is "gordon" (the business keeps growing) or "exit" (it is sold).',
+      input_schema: { type: 'object', properties: { simpleRate: { type: 'number' }, taxRate: { type: 'number' }, growth: { type: 'number' }, exitMultiple: { type: 'number' }, terminal: { type: 'string', enum: ['gordon', 'exit'] } }, additionalProperties: false } },
     { name: 'update_loan_terms', eager_input_streaming: true,
       description: 'Change the interest terms of one loan (id from get_model_data debt; the credit line has id "revolver"): rate (% a year), rate_step (percentage points added each year, e.g. 0.5), pik (true = interest is added to the principal instead of paid in cash; not for the credit line).',
       input_schema: { type: 'object', properties: { loan_id: { type: 'string' }, rate: { type: 'number' }, rate_step: { type: 'number' }, pik: { type: 'boolean' } }, required: ['loan_id'], additionalProperties: false } },
     { name: 'open_page', eager_input_streaming: true,
-      description: 'Show a page of the app to the user: dashboard (overview), spread (company & actuals), assume (forecast assumptions), segments (revenue by product), fixed (capex), debt (loans & financing), statements, ratios (KPIs), valuation.',
-      input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'risks'] } }, required: ['page'], additionalProperties: false } }
+      description: 'Show a page of the app to the user: dashboard (summary), spread (past results), assume (forecast), segments (products), fixed (equipment), debt (loans & cash), statements, ratios (key ratios), valuation (business value), risks, grow (growth plan).',
+      input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'risks', 'grow'] } }, required: ['page'], additionalProperties: false } }
   ];
 
   const isNum = v => typeof v === 'number' && isFinite(v);
@@ -173,11 +174,11 @@
 
   function systemPrompt() {
     return [
-      'You are the built-in assistant of "Spreads & Valuation", a financial-modeling app used by company finance teams, small business owners and financial analysts.',
-      'The app holds one company model: up to 10 actual years (A) and up to 15 forecast years (E) of income statement, balance sheet and a standard indirect cash flow statement (operating, investing and financing activities, plus free cash flow), about 20 KPIs (growth, margins, working-capital days and cash conversion cycle, liquidity, leverage, returns) with optional loan covenant tests, loan schedules (existing loans, leases, a credit line, new loans, optional PIK interest and yearly rate steps), and a DCF valuation (FCFF discounted at WACC, Gordon-growth or exit-multiple terminal value).',
+      'You are the built-in assistant of "Spreads & Valuation", an app that helps owners of micro and small companies plan their money, see what the business is worth, avoid risks and grow. Many users are not accountants: use everyday words and explain any finance term in a few words.',
+      'The app holds one company model: past years (A) and forecast years (E) of income statement, balance sheet and cash flow, key ratios, loans and an overdraft, a business value (future cash discounted at one required return), risks, and a growth plan.',
       'Forecast lines are driven by methods such as growth %, % of revenue, days of revenue/cost of sales, % of depreciable PP&E (buildings + machinery; land and work in progress are not depreciated), tax rate (with tax losses carried forward), payout ratio, hold last year, or a fixed amount. Each forecast year balances through "financing needed" (a cash shortfall, shown as a liability, charged interest on its opening balance) or "surplus cash invested" (an asset, earning interest on its opening balance).',
-      'The Risks page lists risks found automatically from the numbers, the industry and the company size, scored likelihood x impact, and the user’s plan to avoid, transfer or hedge each one (get_model_data section "risks"). When asked about risks, read it and give practical, specific avoid / transfer / hedge actions.',
-      'The model has a Simple mode (small companies: fewer lines, one required return instead of the WACC build-up, value of the whole business instead of per share) and a Full mode (analysts and larger companies). The current mode is meta.mode.',
+      'The Risks page lists risks found automatically from the numbers, the industry and the company size, grouped by type, with how to avoid each one (get_model_data section "risks"). When asked about risks, read it, name the type of each risk and give practical, specific ways to avoid it.',
+      'The Growth plan page (get_model_data section "growth") shows five growth steps, the sales needed to cover costs, and improvement ideas tested on the model. When asked how to grow or improve, read it and give the next step first, then the ideas with the largest effect, in the company\'s own numbers. Do not suggest things only large or listed companies do.',
       'How to work:',
       '- Use get_model_data to look up figures before you discuss them. Never invent or estimate numbers the tools can give you.',
       '- When the user asks you to change something, make exactly that change with the update tools, then report what changed in the key figures (the tool result includes before/after). Changes apply immediately and the user can undo them from the chat.',
@@ -331,7 +332,7 @@
   }
 
   // ------------------------------------------------------------------ panel
-  const QUICK = ['Summarise this model in plain words', 'What are the main risks for the business?', 'Why is the value per share what it is?', 'Make sales growth 2 points lower every year', 'Is any covenant at risk?', 'Explain the cash flow in 2027'];
+  const QUICK = ['How can I grow this business?', 'Summarise this model in plain words', 'Will I have enough cash?', 'What are the main risks for the business?', 'What is the business worth, and why?', 'Make sales growth 2 points lower every year'];
   function build() {
     document.body.insertAdjacentHTML('beforeend',
       '<button class="as-fab" id="asFab" title="Ask Claude about this model"><span>✦</span> Ask Claude</button>' +
@@ -385,7 +386,7 @@
     const d = document.createElement('div');
     d.className = 'as-welcome';
     d.innerHTML = apiKey
-      ? '<p><b>Hi! I can read this whole model.</b> Ask me to explain results, check for risks, compare years, or change an assumption — for example “raise SG&A to 10% of sales” or “add 1 point a year to the loan rate”. Any change I make can be undone.</p>'
+      ? '<p><b>Hi! I can read this whole model.</b> Ask me to explain results, check for risks, compare years, or change an assumption — for example “raise running costs to 25% of sales” or “add 1 point a year to the loan rate”. Any change I make can be undone.</p>'
       : '<p><b>Connect Claude to start.</b> Open settings (⚙) and paste your Anthropic API key. You can get one at console.anthropic.com.</p>';
     $('asLog').prepend(d);
   }

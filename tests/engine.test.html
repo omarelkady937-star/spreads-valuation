@@ -14,6 +14,9 @@
   <ol id="out"></ol>
   <script src="../js/model.js"></script>
   <script src="../js/store.js"></script>
+  <script src="full-model.js"></script>
+  <script src="../js/risks.js"></script>
+  <script src="../js/grow.js"></script>
   <script>
     const results = [];
     const test = (name, fn) => { try { fn(); results.push([name, true]); } catch (e) { results.push([name, false, e.message]); } };
@@ -21,7 +24,7 @@
     const ok = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed'); };
     const clone = o => JSON.parse(JSON.stringify(o));
 
-    const demo = SVStore.demo();
+    const demo = fullModel();
     const r = SV.run(demo);
 
     test('demo historical balance sheets balance', () => {
@@ -253,8 +256,44 @@
     });
     test('blank template runs without errors', () => {
       const x = SV.run(SVStore.blank());
-      ok(x.N === 15); for (let i = 0; i < x.N; i++) near(x.V.check[i], 0, 1e-9);
+      ok(x.N === 8, 'years'); for (let i = 0; i < x.N; i++) near(x.V.check[i], 0, 1e-9);
     });
+
+    const small = SVStore.demo(), sr = SV.run(small);
+    test('small-company example balances, reconciles and has no large-company items', () => {
+      for (let i = 0; i < sr.N; i++) near(sr.V.check[i], 0, 1, 'year ' + sr.years[i]);
+      for (let i = sr.H; i < sr.N; i++) near(sr.cf.reconcile[i], 0, 0.01);
+      ok(sr.V.cash.every(c => c > 0), 'cash is positive'); ok(sr.V.shares.every(x => !x) && sr.V.investments.every(x => !x) && !small.debt.leases.length);
+      ok(SVRisks.sizeOf(small, sr).key === 'small' && !SVRisks.sizeOf(small, sr).tooBig);
+    });
+    test('older full models open as small-company models with the same business value', () => {
+      const s = SVStore.normalise(clone(demo)), x = SV.run(s);
+      ok(s.meta.mode === 'simple'); near(x.dcf.bridge.equity / r.dcf.bridge.equity, 1, 0.005, 'value'); near(x.V.npaui[x.N - 1], r.V.npaui[r.N - 1], 0.01);
+    });
+    test('growth ideas: a price rise adds only revenue; tax is the only cost that moves in year one', () => {
+      const x = SV.run(SVGrow.withIdeas(small, sr, { price: 10 })), i = sr.H;
+      near(x.V.sales[i], sr.V.sales[i] * 1.1, 0.01); near(x.V.cogs[i], sr.V.cogs[i], 0.01); near(x.V.sga[i], sr.V.sga[i], 0.01);
+      near(x.V.npaui[i] - sr.V.npaui[i], sr.V.sales[i] * 0.1 * 0.775, 1);
+      for (let k = 0; k < x.N; k++) near(x.V.check[k], 0, 1);
+    });
+    test('growth ideas: getting paid 10 days sooner releases 10 days of sales', () => {
+      const x = SV.run(SVGrow.withIdeas(small, sr, { collect: 10 })), i = sr.H;
+      near(sr.V.ar[i] - x.V.ar[i], sr.V.sales[i] * 10 / 365, 1);
+    });
+    test('growth ideas: putting the chosen ideas in the forecast gives the same result as the test', () => {
+      [small, demo].forEach((m0, n) => {
+        const s = SVStore.normalise(clone(m0)); s.grow = { price: { on: true, size: 4 }, volume: { on: true, size: 6 }, cogs: { on: true, size: 2 }, costs: { on: true, size: 5 }, collect: { on: true, size: 7 }, stock: { on: true, size: 9 }, suppliers: { on: true, size: 3 } };
+        const b = SV.run(s), c = SVGrow.combined(s, b), y = SV.run(SVGrow.apply(s, b));
+        near(y.V.npaui[y.H] / c.profitNew, 1, 1e-3, 'profit'); near(y.dcf.bridge.equity / c.valueNew, 1, 1e-3, 'value');
+        for (let k = 0; k < y.N; k++) near(y.V.check[k], 0, 1);
+        void n;
+      });
+    });
+    test('break-even: at that level of sales profit before tax is zero', () => {
+      const be = SVGrow.breakEven(sr, sr.H - 1), i = sr.H - 1; near(be.need * be.margin - (sr.V.sales[i] + sr.V.cogs[i] - sr.V.npbt[i]), 0, 1e-6);
+      ok(be.safety > 0 && be.safety < 1);
+    });
+    test('growth steps and ideas work on an empty model', () => { const s = SVStore.blank(), x = SV.run(s); const l = SVGrow.ladder(s, x); ok(l.next === 0 && l.steps.length === 5); ok(SVGrow.ideas(s, x).length === 0); });
 
     const pass = results.filter(x => x[1]).length;
     document.getElementById('summary').innerHTML = '<b class="' + (pass === results.length ? 'pass' : 'fail') + '">' + pass + ' / ' + results.length + ' passed</b>';

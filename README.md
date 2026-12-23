@@ -1,61 +1,68 @@
 # Spreads & Valuation
 
-A financial model and valuation app for company finance teams, small business owners and financial analysts: actuals, forecast, the three financial statements, about 20 KPIs and a DCF valuation.
+A free planning app for **micro and small companies**, in English and Arabic. Type the numbers you have and it answers four questions: is the business making a profit, will there be enough cash, what is it worth, and what could go wrong. It then shows the next step to grow.
 
-It started from the line items and formula logic of a bank-style spreading workbook (no numbers were taken from the workbook). Version 2 reshapes it for companies: a standard chart of about 60 lines, a standard indirect cash flow statement, and company KPIs instead of bank credit ratios. Models saved in the old layout open and are upgraded automatically.
+Items that only larger or listed companies use (share data, earnings per share, WACC build-up, intangibles, research costs, leases, loan covenants) are not offered. If an older model that contains them is opened, the lines holding numbers still show, so no total hides an amount.
 
-The app ships with a **fictional demo company** so every screen works right away. **New blank** starts an empty template.
+The app ships with a **fictional example, a small furniture workshop**, so every screen works right away. **New blank** starts an empty template.
 
 ## Install / run
 
 - **Install as an app:** run `powershell -ExecutionPolicy Bypass -File install.ps1`. It copies the app to `%LOCALAPPDATA%\Programs\SpreadsValuation` and adds **Spreads & Valuation** shortcuts to the Start menu and the desktop. The app opens in its own Microsoft Edge window and needs no server.
 - **Remove:** run `uninstall.ps1` from the install folder.
 - **Develop:** run `python tools/serve.py 8767` (a local server with caching off), then open http://127.0.0.1:8767/ (home page) or http://127.0.0.1:8767/app.html (the app).
-- **Tests:** open `tests/engine.test.html`. It runs 30 engine checks.
+- **Tests:** open `tests/engine.test.html`. It runs 41 checks.
 
 ## Using the app
 
 The website opens on a home page; **Open the app** goes to the model. The desktop shortcut and the phone home-screen icon open the app directly.
 
-- **Top menu.** Overview, the five build steps and the three results pages sit in a menu bar across the top.
-- **Ask or do anything (Ctrl K).** Type a page name ("cash flow", "KPIs"), an action ("PDF", "export") or a year ("2029") to jump there, or type a question to send it to Claude.
-- **Year strip.** Drag across the years (or use the arrow keys) to choose the focus year. The figures at the top, the cash river and the highlighted column in tables follow it.
-- **Cash river.** On Overview, the chosen year's revenue flows through costs to EBITDA, then to tax, interest, investment, working capital and free cash flow.
+- **Menu.** At the side on a computer, across the top on a phone: enter your numbers (5 steps), see the results, improve.
+- **Ask or do anything (Ctrl K).** Type a page name ("cash flow", "growth plan"), an action ("PDF", "export") or a year ("2029") to jump there, or type a question to send it to Claude.
+- **Year strip.** Drag across the years (or use the arrow keys) to choose the focus year. The summary answers and the figures above the input steps follow it.
+- **Where the money goes.** On Summary, the chosen year's sales flow through costs, tax, interest, equipment and stock to the cash left.
 
-The top menu walks you through five steps, and each page explains what to do. A **Next** button leads to the following step. Ticks (✓) and warnings (!) in the menu show which steps are complete and which need attention.
+The menu walks you through five steps, and each page explains what to do. A **Next** button leads to the following step. Ticks (✓) and warnings (!) in the menu show which steps are complete and which need attention.
 
 | Page | What it does |
 |---|---|
-| Overview | A written summary of the plan ("What the model says"), the key figures, charts, a valuation summary, and the checks and any loan covenants. |
-| 1 · Company & actuals | Years, currency and units, then the actual income statement and balance sheet (up to 10 years). It shows whether each year balances. Unused lines are hidden; tick **Show all lines** to see them. |
-| 2 · Forecast assumptions | **Simple** view: about 15 key drivers as cards, each with one value for every year, its historical average and the resulting first-year figure. **Detailed** view: every line and every year, with a choice of forecasting method. |
-| 3 · Revenue by product (optional) | Revenue and cost of sales built up as volume × price per product. |
-| 4 · Investment (capex) | Additions and disposals for each asset class, with gains on sale. |
-| 5 · Loans & financing | Repayment of existing loans, leases (IFRS 16), a credit line and new loans. Shows any cash shortfall that still needs financing. |
-| Financial statements | Income statement, balance sheet and a standard cash flow statement (operating, investing, financing, free cash flow) for every year. |
-| KPIs | About 20 KPIs in six groups (growth, profitability, efficiency incl. the cash conversion cycle, liquidity, leverage, returns), plus optional loan covenant tests marked pass or fail. |
-| Valuation | WACC build-up, FCFF, terminal value, the bridge from enterprise to equity value, value per share and a sensitivity grid. |
+| Summary | The four answers, the next growth step, charts and a short written summary. An empty model shows where to start instead. |
+| 1 · Past results | Years, currency and units, then the last years' income statement and balance sheet. Unused lines are hidden; tick **Show all lines** to see them, and **✕** removes an item. |
+| 2 · Forecast | One number per question for every year, or a different number each year. |
+| 3 · Products (optional) | Sales built up as quantity × price per product. |
+| 4 · Equipment | Machines, vehicles, furniture and buildings to buy. |
+| 5 · Loans & cash | Existing and new loans, the bank overdraft, and any year that runs short of cash. |
+| Financial statements | Income statement, balance sheet and cash flow for every year. |
+| Key ratios | 18 ratios, each with a short explanation. |
+| Business value | Future cash turned into today's value with one required return, and how the value changes with other assumptions. |
+| Risks | Risks found from the numbers, industry and size, grouped by type, each with how to avoid it. |
+| Growth plan | See below. |
+
+### Growth plan
+
+- **Five growth steps:** know your numbers, earn a profit, build a cash cushion (1 month of costs), turn sales into cash within 60 days, ready to expand. The app marks which are reached and what to do next.
+- **Break-even:** the monthly sales that cover all costs, treating running costs and interest as fixed.
+- **Seven ideas tested on your numbers:** raise prices, sell more, cut the cost of sales, trim running costs, get paid sooner, hold less stock, agree longer supplier credit. Each runs on a copy of the model and shows its effect on first-year profit, cash and business value. Running costs stay at the same amount when sales rise.
+- **Put these in my forecast** writes the ticked ideas into the forecast; **Undo** takes them out.
 
 ### Your own line items
 
-Every section of the income statement and balance sheet has **+ Add line** buttons: on *Company & actuals*, and on *Financial statements* (where clicking one takes you to *Company & actuals*). The income statement offers two kinds, **+ Operating cost** (above EBIT) and **+ Other income / expense** (below EBIT). You can rename or remove added lines.
+Every section of the income statement and balance sheet has **+ Add line** buttons: on *Past results*, and on *Financial statements* (where clicking one takes you to *Past results*). The income statement offers two kinds, **+ Operating cost**  and **+ Other income / expense** . You can rename or remove added lines.
 
-Added lines are summed into their section's totals. Changes in balance-sheet lines flow into the cash flow, and the lines are forecast like any other line. A new line starts as "hold last year"; you can change that in *Forecast assumptions*.
+Added lines are summed into their section's totals. Changes in balance-sheet lines flow into the cash flow, and the lines are forecast like any other line. A new line starts as "hold last year"; you can change that in *Forecast*.
 
 ### Rates and growth
 
 - **Growth % on any line.** Every forecast driver can use *Growth %*: value = last year × (1 + rate).
-- **Implied growth.** The detailed assumptions view shows the growth each driver produces in each year. Each simple-view card shows the first forecast year's growth.
+- **Implied growth.** The “different each year” view shows the growth each driver produces in each year. Each card shows the first forecast year's growth.
 - **↗ Ramp.** Fills a driver with a starting value plus a fixed change each year, for example 9% rising 0.5 points a year.
-- **Rate change per year.** Each loan and the credit line can have a yearly rate step (percentage points per year), and each loan shows its rate for every year.
-- **Add interest to principal (PIK).** A loan's interest can be capitalised into the long-term balance instead of paid in cash. The cash flow shows it as non-cash interest, and the balance sheet still balances.
 
 ## Ask Claude
 
 Click **✦ Ask Claude** to open a chat panel. The first time, paste your Anthropic API key (get one at console.anthropic.com). You can tick *Remember the key on this computer*. The default model is Claude Opus 5.5; Sonnet 5.5 and Haiku 5.5 are faster and cheaper options in settings.
 
 Claude can:
-- read every part of the model (statements, KPIs, valuation, assumptions, loans, checks)
+- read every part of the model (statements, ratios, value, forecast, loans, risks, growth plan)
 - explain results in plain language, in any language
 - change forecast drivers, valuation inputs and loan terms
 - open a page for you
@@ -71,17 +78,19 @@ How it connects:
 
 Click **PDF report** at the top right, choose which sections to include, and click **Create PDF**. In the print window, set the printer to **Save as PDF**.
 
-The report is A4 landscape, about 10 pages for the demo company, and has a footer with page numbers on every page:
+The report is A4 landscape, about 11 pages for the example company, and has a footer with page numbers on every page:
 
-1. **Cover.** Key figures, a written summary of growth, funding, any loan covenants and value, a model-check line, and a key-figures table.
-2. **Performance at a glance.** Charts of revenue, EBITDA and net profit, and of free cash flow.
-3. **Key forecast assumptions** for each year.
-4. **Income statement, balance sheet and cash flow** (empty lines are left out; the cash flow uses the standard operating / investing / financing layout).
-5. **Key performance indicators**, each with a one-line explanation, plus any loan covenant results.
-6. **Valuation (DCF).** The cash flows, WACC, enterprise-to-equity bridge and sensitivity grid.
-7. **Glossary and method notes.**
+1. **Cover:** key figures and a written summary.
+2. **Charts:** sales and profit, and cash at the end of each year.
+3. **Key forecast assumptions.**
+4. **Income statement, balance sheet and cash flow.**
+5. **Key ratios**, each with a one-line explanation.
+6. **Business value.**
+7. **Risks and how to avoid them.**
+8. **Growth plan.**
+9. **Glossary and method notes.**
 
-With more than 13 years in the model, the tables show the last 2 actual years plus the forecast unless you pick **All years**. `docs/sample-report.pdf` is an example made from the demo company.
+With more than 13 years in the model, the tables show the last 2 actual years plus the forecast unless you pick **All years**. `docs/sample-report.pdf` is an example made from the example company.
 
 ## How the model works
 
@@ -92,9 +101,9 @@ With more than 13 years in the model, the tables show the last 2 actual years pl
 - **Dividends** = payout × net profit, when net profit is positive. **Retained earnings** = opening + net profit − dividends + other changes.
 - **Loan repayment.** Each year the long-term balance falls by that year's current portion, and the current portion is repaid the following year. Interest = (CP + LT + ½ prior CP) × rate.
 - **Leases.** Interest = opening lease liability × rate. Principal = payment − interest − service costs.
-- **Balancing item.** If assets exceed liabilities and equity, the shortfall appears as *financing needed* (a liability). A surplus appears as *surplus cash invested*. **Size to cash shortfall** sets the credit line to close the gap, iterating because its interest also widens it. The forecast cash flow reconciles to the change in cash.
+- **Balancing item.** If assets exceed liabilities and equity, the shortfall appears as *financing needed* (a liability). A surplus appears as *surplus cash invested*. **Cover the cash shortfall** sets the credit line to close the gap, iterating because its interest also widens it. The forecast cash flow reconciles to the change in cash.
 - **Cash flow.** Indirect method: net profit + depreciation and amortisation − gains on asset sales + non-cash (PIK) interest + change in working capital = cash from operations; then investing and financing activities. Free cash flow = cash from operations − capex − intangibles.
-- **DCF.** FCFF = EBIT × (1 − t) + D&A + net capex (including disposal proceeds and intangibles) + change in operating working capital. WACC uses a CAPM cost of equity and a target debt weight. Mid-year discounting is optional, and the terminal value is discounted from year N. The equity bridge, at the end of the last actual year, deducts borrowings and adds cash, short-term investments and (optionally) long-term investments.
+- **Business value.** Yearly cash = operating profit × (1 − tax) + depreciation + equipment bought (negative) + change in working capital, discounted at the required return. The value after the last forecast year uses long-term growth or a sale multiple. Loans are deducted and cash is added at the end of the last actual year.
 
 ## Data
 
@@ -105,10 +114,15 @@ The model saves itself automatically inside the app. **Export model** writes a J
 ```
 index.html             public home page (hero cash river, features, how it works)
 app.html               the app
-css/styles.css         light/dark "paper" theme and layout
+css/styles.css         theme and layout
 css/site.css           home page styles
 js/model.js            calculation engine (pure functions, also loads in Node)
-js/store.js            demo company, blank template, persistence
+js/store.js            example company, blank template, persistence
+js/risks.js            risk finder: types of risk and how to avoid them
+js/grow.js             growth steps, break-even and tested ideas
+js/report.js           PDF report
+js/assistant.js        Ask Claude
+js/i18n.js, i18n-ar.js Arabic
 js/charts.js           dependency-free SVG charts, the cash river and trend lines
 js/app.js              UI, year strip, command bar (Ctrl K)
 js/site.js             home page
