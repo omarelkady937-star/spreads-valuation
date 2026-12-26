@@ -17,6 +17,8 @@
   <script src="full-model.js"></script>
   <script src="../js/risks.js"></script>
   <script src="../js/grow.js"></script>
+  <script src="../js/checks.js"></script>
+  <script src="../js/plan.js"></script>
   <script>
     const results = [];
     const test = (name, fn) => { try { fn(); results.push([name, true]); } catch (e) { results.push([name, false, e.message]); } };
@@ -295,8 +297,41 @@
     });
     test('growth steps and ideas work on an empty model', () => { const s = SVStore.blank(), x = SV.run(s); const l = SVGrow.ladder(s, x); ok(l.next === 0 && l.steps.length === 5); ok(SVGrow.ideas(s, x).length === 0); });
 
+    // ---- number checks, direct editing, idea test, scenarios
+    test('typed numbers: separators, brackets, k / m and Arabic digits are read; anything unclear is refused', () => {
+      [['1,200', 1200], ['(500)', -500], ['12%', 12], ['1.5m', 1500000], ['١٢٬٥٠٠', 12500], ['٢٫٥', 2.5]].forEach(x => near(SVChecks.parse(x[0]).value, x[1], 1e-9, x[0]));
+      ['12abc', '1.200.000', '1,5', '35O9'].forEach(x => ok(!SVChecks.parse(x).ok, x + ' accepted'));
+    });
+    test('the example company has nothing to check', () => { const s = SVStore.demo(), l = SVChecks.list(s, SV.run(s)); ok(!l.length, l.map(x => x.msg).join(' | ')); });
+    test('an extra zero is found once, on the right year, with the right correction', () => {
+      const s = SVStore.demo(); s.hist.sales = [4200000, 50000000, 5900000];
+      const l = SVChecks.list(s, SV.run(s)).filter(x => x.id.indexOf('jump') === 0);
+      near(l.length, 1); near(l[0].i, 1); near(l[0].fix, 5000000);
+      s.meta.okChecks = { [l[0].id]: String(l[0].value) }; ok(!SVChecks.list(s, SV.run(s)).some(x => x.id === l[0].id), 'still shown after "It is right"');
+    });
+    test('0.61 typed for 61% is found', () => { const s = SVStore.demo(); s.assume.cogs.values = [0.61, 0.61, 0.61, 0.61, 0.61]; const l = SVChecks.list(s, SV.run(s)).filter(x => x.id.indexOf('fraction') === 0); near(l.length, 1); near(l[0].fix, 61); });
+    test('any editable forecast figure can be set directly and the model still balances', () => {
+      const s0 = SVStore.demo(), r0 = SV.run(s0), i = r0.H + 1;
+      r0.lines.filter(l => SVChecks.editable(s0, r0, l.key, i) === 'edit').forEach(l => {
+        const s = clone(s0), goal = Math.round(Math.abs(r0.V[l.key][i]) * 1.1) || 5000; ok(SVChecks.setLine(s, l.key, i, goal), l.key);
+        const r = SV.run(s); near(Math.abs(r.V[l.key][i]), goal, 0.6, l.key); r.V.check.forEach(c => near(c, 0, 0.6, l.key + ' balance'));
+      });
+    });
+    test('idea test: break-even, first-year cash and the forecast built from it agree', () => {
+      const q = SVPlan.EXAMPLE(), j = SVPlan.judge(q), r = SV.run(SVStore.normalise(SVPlan.toModel(SVStore.blank(), q)));
+      near(j.need, 330); near(j.month, 23000); near(r.V.sales[1], j.year * q.price, 1);
+      near(r.V.sales[1] + r.V.cogs[1] + r.V.sga[1], j.path[11] - (q.money - q.setup), 60); // same profit before depreciation and tax
+      r.V.check.forEach(c => near(c, 0, 0.01));
+      ok(SVPlan.judge(Object.assign({}, q, { cost: 200 })).verdict === 'no', 'selling below cost');
+    });
+    test('scenarios: worse is worse, better is better, and the forecast itself is untouched', () => {
+      const s = SVStore.demo(), before = JSON.stringify(s), x = SVPlan.scenarios(s, SV.run(s));
+      ok(x.low.profit[0] < x.base.profit[0] && x.base.profit[0] < x.high.profit[0]); ok(JSON.stringify(s) === before); near(x.low.sales[0], x.base.sales[0] * 0.8, 1);
+    });
+    test('a balance error is reported in the year it starts, not again in the years after it', () => { const s = SVStore.demo(); s.hist.cash[0] += 1000; s.hist.reOpening0 += 0; s.hist.sales[1] += 777; const l = SVChecks.list(s, SV.run(s)).filter(x => x.id.indexOf('balance') === 0).map(x => x.i); ok(l.join() === '0,1', l.join()); });
     const pass = results.filter(x => x[1]).length;
     document.getElementById('summary').innerHTML = '<b class="' + (pass === results.length ? 'pass' : 'fail') + '">' + pass + ' / ' + results.length + ' passed</b>';
+
     document.getElementById('out').innerHTML = results.map(x => '<li class="' + (x[1] ? 'pass' : 'fail') + '">' + x[0] + (x[2] ? ' — ' + x[2] : '') + '</li>').join('');
     window.TEST_RESULTS = { pass, total: results.length, failures: results.filter(x => !x[1]) };
   </script>

@@ -100,3 +100,5 @@ html[dir="rtl"] #report .r-notes { padding-left: 0; padding-right: 18px; }
 #report .r-lv { font-weight: 700; white-space: nowrap !important; }
 #report .r-lv.crit { color: #b23a2e; } #report .r-lv.high { color: #d85a30; } #report .r-lv.med { color: #a8740f; } #report .r-lv.low { color: #0f6e56; }
 #report .r-two { grid-template-columns: 1fr 1.4fr; }
+.r-plan { break-inside: avoid; margin-bottom: 10px; }
+.r-plan p { margin: 2px 0 0; line-height: 1.55; }

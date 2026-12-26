@@ -68,13 +68,7 @@
     if (!Array.isArray(w.o[w.key])) w.o[w.key] = [];
     w.o[w.key][i] = val;
   }
-  function parseNum(s) {
-    s = String(s).trim().replace(/,/g, '').replace(/\s/g, '');
-    if (s === '' || s === '-') return '';
-    const neg = /^\(.*\)$/.test(s); if (neg) s = s.slice(1, -1);
-    const n = parseFloat(s);
-    return isFinite(n) ? (neg ? -n : n) : '';
-  }
+  const parseNum = s => SVChecks.parse(s).value;
   const disp = v => (v === '' || v == null || !isFinite(+v) ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 4 }));
 
   // ------------------------------------------------------------ widgets
@@ -130,12 +124,16 @@
 
     const assumeEmpty = !Object.keys(state.assume || {}).length;
     const openRisks = SVRisks.all(state, res).filter(r => !r.off && (r.level.k === 'crit' || r.level.k === 'high') && !r.handled).length;
-    const st = { risks: openRisks ? ['warn', String(openRisks)] : ['', ''], spread: histBad ? ['bad', '!'] : ['ok', '✓'], assume: assumeEmpty ? ['warn', '•'] : ['ok', '✓'], debt: gap ? ['warn', '!'] : ['ok', '✓'] };
+    const pg = p => issues.filter(x => x.page === p), mark = (p, other) => { const l = pg(p); return l.length ? [l.some(x => x.sev === 'bad') ? 'bad' : 'warn', String(l.length)] : other; };
+    const pr = SVPlan.progress(state);
+    const st = { risks: openRisks ? ['warn', String(openRisks)] : ['', ''], spread: histBad ? ['bad', '!'] : ['ok', '✓'], assume: assumeEmpty ? ['warn', '•'] : ['ok', '✓'], debt: gap ? ['warn', '!'] : ['ok', '✓'], plan: pr.done ? [pr.done === pr.of ? 'ok' : '', pr.done === pr.of ? '✓' : pr.done + '/' + pr.of] : ['', ''] };
+    ['spread', 'assume', 'segments', 'fixed', 'debt', 'valuation'].forEach(p => { st[p] = mark(p, st[p] || ['', '']); });
     if (!V.sales.some(v => v > 0)) { ['spread', 'assume', 'debt', 'risks'].forEach(k => { st[k] = ['', '']; }); } // nothing typed yet
     document.querySelectorAll('[data-status]').forEach(el => {
       const s = st[el.dataset.status] || ['', ''];
       el.className = 'st ' + s[0]; el.textContent = s[1];
-      el.title = { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', risks: openRisks ? L(openRisks + ' high or critical risks without a plan', 'مخاطر مرتفعة أو حرجة بلا خطة: ' + openRisks) : '' }[el.dataset.status] || '';
+      const n = pg(el.dataset.status).length;
+      el.title = n ? L(n + (n === 1 ? ' number to check' : ' numbers to check'), 'أرقام تحتاج مراجعة: ' + n) : { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', risks: openRisks ? L(openRisks + ' high or critical risks without a plan', 'مخاطر مرتفعة أو حرجة بلا خطة: ' + openRisks) : '' }[el.dataset.status] || '';
     });
     void N;
   }
@@ -243,6 +241,7 @@
     if (!V.sales.some(v => v > 0)) {
       const st = (n, page, title, text) => '<button class="start-s" data-tab="' + page + '"><b>' + n + '</b><span><strong>' + title + '</strong><small>' + text + '</small></span></button>';
       return card(L('Start here', 'ابدأ من هنا'), '<div class="start">' +
+        st('✦', 'idea', L('Starting something new?', 'تبدأ مشروعًا جديدًا؟'), L('Answer a few questions and get a forecast.', 'أجب عن أسئلة قليلة واحصل على توقعات.')) +
         st(1, 'spread', L('Type your past results', 'أدخل نتائجك السابقة'), L('Sales, costs, cash and loans for the last 1 to 3 years.', 'المبيعات والتكاليف والنقد والقروض لآخر سنة إلى ثلاث سنوات.')) +
         st(2, 'assume', L('Say what you expect', 'حدد توقعاتك'), L('How fast sales grow and what things cost.', 'سرعة نمو المبيعات وحجم التكاليف.')) +
         st(3, 'grow', L('See how to grow', 'اعرف كيف تنمو'), L('Ideas tested on your own numbers.', 'أفكار مجرّبة على أرقامك.')) + '</div>',
@@ -367,7 +366,7 @@
         if (!showAllLines && !used(l)) { hidden++; return; }
         const cls = l.check ? 'check' : l.grand ? 'grand' : l.total ? 'total' : l.sub ? 'sub' : l.kind === 'calc' ? 'calc' : '';
         const label = l.custom
-          ? '<span class="custom-line">' + cell('customLines.#' + l.id + '.name', null, l.label, { text: 1, label: 'Line name' }) + '<button class="icon" data-delline="' + l.id + '" title="Remove this line">✕</button></span><small class="added">' + esc(SV.CUSTOM_PLACES[l.custom].title) + (l.signed ? ' · enter with its sign' : '') + '</small>'
+          ? '<span class="custom-line own">' + cell('customLines.#' + l.id + '.name', null, l.label, { text: 1, label: 'Line name' }) + '<button class="icon" data-delline="' + l.id + '" title="Remove this line" aria-label="' + esc(L('Remove', 'حذف') + ' ' + l.label) + '">✕</button></span><small class="added">' + esc(SV.CUSTOM_PLACES[l.custom].title) + (l.signed ? ' · enter with its sign' : '') + '</small>'
           : canRemove(l) ? '<span class="custom-line"><span>' + esc(l.label) + '</span>' + (l.signed ? ' <span title="Enter with its sign">±</span>' : '') +
               '<button class="icon rm-line" data-rmline="' + l.key + '" title="' + esc(L('Remove this item (not used by this company)', 'حذف هذا البند (لا يخص هذه الشركة)')) + '" aria-label="' + esc(L('Remove', 'حذف') + ' ' + l.label) + '">✕</button></span>'
           : esc(l.label) + (l.signed ? ' <span title="Enter with its sign">±</span>' : '');
@@ -384,9 +383,7 @@
     });
     const toggle = '<label class="field check" style="padding:0"><input type="checkbox" id="showAllLines"' + (showAllLines ? ' checked' : '') + '>Show all ' + lines().filter(l => !hiddenLine(l.key)).length + ' lines' + (!showAllLines && hidden ? ' <small>(' + hidden + ' unused hidden)</small>' : '') + '</label>';
     const bad = hi.filter(i => Math.abs(res.V.check[i]) > 0.5);
-    const status = bad.length
-      ? '<div class="callout bad"><b class="i">✕</b><div>' + L('The balance sheet does not balance in ' + bad.map(i => res.years[i]).join(', ') + ' (difference shown in the last row). What the business owns must equal what it owes plus the owner’s money.',
-        'الميزانية غير متوازنة في ' + bad.map(i => res.years[i]).join('، ') + ' (الفرق ظاهر في الصف الأخير). ما تملكه الشركة يجب أن يساوي ما عليها زائد أموال المالك.') + '</div></div>'
+    const status = bad.length ? '' // the list of numbers to check at the top of the page explains each difference
       : '<div class="callout ok"><b class="i">✓</b><div>All actual-year balance sheets balance.</div></div>';
     return card(L('About the company', 'عن الشركة'), settings, '', L('How many past and forecast years to show, and the currency and units you type amounts in.', 'عدد السنوات السابقة والمتوقعة، والعملة والوحدات التي تكتب بها المبالغ.')) +
       card(L('Your past results', 'نتائجك السابقة'), status + '<div style="height:10px"></div><div class="table-wrap tall"><table class="fin" id="spreadTable">' + yearHead('Line item (' + unitsTxt() + ')', hi) + '<tbody>' + rows + '</tbody></table></div>' + removedBar(), toggle,
@@ -632,24 +629,28 @@
       const secL = lines().filter(l => l.st === sec && !isRemoved(l.key) && !hiddenLine(l.key));
       if (!secL.length) return;
       out.push({ section: SECTIONS[sec], sec });
-      secL.forEach(l => out.push({ label: l.label, vals: res.V[l.key], cls: l.check ? 'check' : l.grand ? 'grand' : l.total ? 'total' : l.sub ? 'sub' : '', check: !!l.check, raw: l.raw, important: l.total || l.grand || l.sub || l.check || !!l.custom }));
+      secL.forEach(l => out.push({ key: l.key, label: l.label, vals: res.V[l.key], cls: l.check ? 'check' : l.grand ? 'grand' : l.total ? 'total' : l.sub ? 'sub' : '', check: !!l.check, raw: l.raw, important: l.total || l.grand || l.sub || l.check || !!l.custom }));
     });
     return out;
   }
   function tabStatements(inDash) {
     const idx = allIdx();
     const rows = stmtRows().filter(r => r.section || !hideEmpty || r.important || r.vals.some(v => isFinite(v) && Math.abs(v) > 0.5)).map(r => {
-      if (r.section) return '<tr class="section"><td colspan="' + (idx.length + 1) + '">' + r.section + (r.sec ? addLineButtons(r.sec) : '') + '</td></tr>';
+      if (r.section) return '<tr class="section"><td colspan="' + (idx.length + 1) + '"><span class="sec-t">' + r.section + '</span>' + (r.sec ? addLineButtons(r.sec) : '') + '</td></tr>';
       return '<tr class="' + r.cls + '"><td>' + esc(r.label) + '</td>' + idx.map(i => {
         const v = r.vals[i];
         if (r.check) return '<td' + (i < res.H ? ' class="h' : ' class="') + (isFinite(v) && Math.abs(v) > 0.5 ? ' bad' : '') + '">' + (!isFinite(v) ? '' : Math.abs(v) > 0.5 ? fmtN(v) : '✓') + '</td>';
-        return '<td class="' + (i < res.H ? 'h' : '') + (isFinite(v) && Math.round(v) < 0 ? ' neg' : '') + '">' + (r.raw ? (isFinite(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '') : fmtN(v)) + '</td>';
+        const how = r.key ? SVChecks.editable(state, res, r.key, i) : null, c0 = (i < res.H ? 'h' : '') + (isFinite(v) && Math.round(v) < 0 ? ' neg' : '');
+        if (how === 'edit') return '<td class="' + c0 + '"><input class="cell st-in" data-ed="' + r.key + '" data-i="' + i + '" inputmode="decimal" value="' + (Math.round(v) ? fmtN(v) : '') + '" placeholder="–" aria-label="' + esc(t(r.label) + ' ' + res.years[i]) + '"></td>';
+        if (how) return '<td class="' + c0 + '"><button class="st-go" data-tab="' + how + '" title="' + esc(L('Worked out on the page: ' + TITLES[how], 'يُحسب في صفحة: ' + TITLES[how])) + '">' + fmtN(v) + '</button></td>';
+        return '<td class="' + c0 + '">' + (r.raw ? (isFinite(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '') : fmtN(v)) + '</td>';
       }).join('') + '</tr>';
     }).join('');
     const segBtn = (k, t) => '<button data-stmt="' + k + '" aria-pressed="' + (stmt === k) + '">' + t + '</button>';
     return card(inDash ? DASH_TABS.find(x => x[0] === stmt)[1] : 'Financial statements', '<div class="table-wrap tall"><table class="fin">' + yearHead('(' + unitsTxt() + ')', idx) + '<tbody>' + rows + '</tbody></table></div>',
       (inDash ? '' : '<div class="seg">' + segBtn('is', 'Income statement') + segBtn('bs', 'Balance sheet') + segBtn('cf', 'Cash flow') + '</div>') +
       '<label class="field check" style="padding:0"><input type="checkbox" id="hideEmpty"' + (hideEmpty ? ' checked' : '') + '>Hide empty rows</label>',
+      (stmt === 'cf' ? '' : L('Click any figure in green to change it; the totals follow. For a forecast year the app adjusts the driver behind it, such as growth or % of revenue. Underlined figures open the page they come from. ', 'انقر أي رقم أخضر لتغييره وستتحدث الإجماليات. وفي سنوات التوقع يعدّل التطبيق المحرك الذي ينتجه مثل النمو أو النسبة من الإيرادات. الأرقام المسطرة تفتح الصفحة التي تأتي منها. ')) +
       L('Shaded columns are past years (A), the rest are forecast (E).', 'الأعمدة المظللة سنوات سابقة (A) والباقي توقعات (E).'));
   }
 
@@ -691,7 +692,7 @@
   // ------------------------------------------------------------ GROWTH PLAN (js/grow.js works out the steps and tests the ideas)
   let growUndo = null;
   function tabGrow() {
-    const G = SVGrow, lad = G.ladder(state, res), be = G.breakEven(res, res.H - 1), list = G.ideas(state, res), all = G.combined(state, res), y1 = res.years[res.H];
+    const G = SVGrow, lad = G.ladder(state, res), bi = res.V.sales[res.H - 1] > 0 ? res.H - 1 : res.H, be = G.breakEven(res, bi), list = G.ideas(state, res), all = G.combined(state, res), y1 = res.years[res.H];
     const plus = v => (!isFinite(v) || Math.abs(v) < 0.5 ? '–' : (v > 0 ? '+' : '') + amt(v)), cls = v => (v > 0.5 ? 'good' : v < -0.5 ? 'bad' : '');
     const steps = '<ol class="ladder">' + lad.steps.map((s, k) => {
       const now = k === (lad.next == null ? 4 : lad.next);
@@ -718,7 +719,7 @@
       : '<p class="empty">' + L('Tick one or more ideas above to see their effect together.', 'اختر فكرة أو أكثر بالأعلى لترى أثرها معًا.') + '</p>';
     return (growUndo ? '<div class="callout ok"><b class="i">✓</b><div>' + L('The ideas are now in your forecast.', 'أصبحت الأفكار ضمن توقعاتك.') + ' <button class="link" data-growundo="1">' + L('Undo', 'تراجع') + '</button></div></div>' : '') +
       '<div class="grid-2">' + card(L('Your growth steps', 'خطوات نموك'), steps, '', L('Take them in order: each step makes the next one safer.', 'نفذها بالترتيب: كل خطوة تجعل التالية أكثر أمانًا.')) +
-      card(L('Sales you need to cover your costs', 'المبيعات اللازمة لتغطية تكاليفك'), beBody, '', L('From ' + res.years[res.H - 1] + ' results, treating running costs and interest as fixed.', 'من نتائج ' + res.years[res.H - 1] + '، مع اعتبار المصروفات التشغيلية والفوائد ثابتة.')) + '</div>' +
+      card(L('Sales you need to cover your costs', 'المبيعات اللازمة لتغطية تكاليفك'), beBody, '', L('From ' + res.years[bi] + (bi < res.H ? ' results' : ' forecast') + ', treating running costs and interest as fixed.', (bi < res.H ? 'من نتائج ' : 'من توقعات ') + res.years[bi] + '، مع اعتبار المصروفات التشغيلية والفوائد ثابتة.')) + '</div>' +
       card(L('Ideas tested on your numbers', 'أفكار مجرّبة على أرقامك'), list.length ? '<div class="ideas">' + list.map(ideaCard).join('') + '</div>' : '<p class="empty">' + L('Type your past results and forecast first.', 'أدخل نتائجك السابقة وتوقعاتك أولًا.') + '</p>', '',
         L('The idea that brings in the most cash comes first. Change the size and tick what you can really do. Running costs are assumed to stay the same when sales rise.', 'الفكرة التي تجلب أكبر نقد تظهر أولًا. غيّر الحجم واختر ما يمكنك تنفيذه فعلًا. يُفترض ثبات المصروفات التشغيلية عند زيادة المبيعات.')) +
       (list.length ? card(L('Your ideas together', 'أفكارك معًا'), cmp) : '');
@@ -763,16 +764,188 @@
           'مجمّعة حسب النوع، والأخطر أولًا. النص الرمادي مقترح — «استخدام المقترح» ينسخه لتعدّله.'));
   }
 
+  // ------------------------------------------------------------ TEST AN IDEA (js/plan.js)
+  function tabIdea() {
+    const q = state.idea || {}, unit = { money: cur(), units: L('sales', 'عملية بيع'), months: L('months', 'شهر'), '%': '%' };
+    const row = (id, label, help, input) => '<label class="q-row"' + (id ? ' for="' + id + '"' : '') + '><span class="q-t"><b>' + esc(label) + '</b><small>' + esc(help) + '</small></span><span class="q-in">' + input + '</span></label>';
+    const form = SVPlan.QUESTIONS().map(x => row('q_' + x[0], x[1], x[2], '<input id="q_' + x[0] + '" data-p="idea.' + x[0] + '" data-t="' + (x[3] === 'text' ? 's" dir="auto' : 'n" inputmode="decimal') + '" value="' + esc(x[3] === 'text' ? q[x[0]] || '' : disp(q[x[0]])) + '">' + (unit[x[3]] ? '<span class="u">' + esc(unit[x[3]]) + '</span>' : ''))).join('') +
+      row('', L('Who has confirmed they will buy?', 'من أكد أنه سيشتري؟'), L('Real customers count more than opinions.', 'العملاء الحقيقيون أهم من الآراء.'), select('idea.proof', null, q.proof || '', SVPlan.PROOF())) +
+      row('', L('Kind of business', 'نوع النشاط'), L('Adds the usual risks of that trade.', 'يضيف المخاطر المعتادة لهذا النشاط.'), select('idea.industry', null, q.industry || '', SVRisks.INDUSTRIES()));
+    return '<div class="idea-2">' + card(L('Your idea', 'فكرتك'), form, '<button class="small" data-cmd="ideaExample">' + L('Fill in an example', 'املأ بمثال') + '</button><button class="small" data-cmd="ideaClear">' + L('Clear', 'مسح') + '</button>', L('Rough figures are fine. Your current model does not change until you press “Build my forecast”.', 'الأرقام التقريبية كافية. لن يتغير نموذجك الحالي حتى تضغط «ابنِ توقعاتي».')) +
+      '<div id="ideaOut">' + ideaOut() + '</div></div>';
+  }
+  function ideaOut() {
+    const j = SVPlan.judge(state.idea);
+    if (!j) return card(L('The answer', 'النتيجة'), '<p class="empty">' + L('Type the price, the direct cost, the sales a month and the running costs to see the answer.', 'اكتب السعر والتكلفة المباشرة والمبيعات الشهرية والمصروفات لترى النتيجة.') + '</p>');
+    const V = { go: ['good', L('The numbers work', 'الأرقام مشجعة')], fix: ['mid', L('Possible, after some changes', 'ممكنة بعد بعض التعديلات')], no: ['bad', L('It loses money as planned', 'تخسر بالشكل الحالي')] }[j.verdict];
+    const fig = (k, v, bad) => '<div class="tile2"><small>' + k + '</small><b' + (bad ? ' class="bad"' : '') + '>' + v + '</b></div>';
+    return card(L('The answer', 'النتيجة'), '<div class="verdict ' + V[0] + '"><span class="score">' + j.score + '<small>/100</small></span><b>' + V[1] + '</b></div><div class="tiles2">' +
+      fig(L('Profit a month, once running', 'الربح الشهري بعد الاستقرار'), amt(j.month), j.month < 0) + fig(L('Sales needed to break even', 'المبيعات اللازمة للتعادل'), isFinite(j.need) ? fmtN(j.need) + L(' a month', ' شهريًا') : '–') + fig(L('Lowest cash in year one', 'أدنى نقد في السنة الأولى'), amt(j.low), j.low < 0) + '</div>' +
+      '<h3 class="mini-h">' + L('Cash at the end of each month in year one', 'النقد في نهاية كل شهر من السنة الأولى') + '</h3><div class="chart" id="chIdea"></div>' +
+      '<ul class="signals">' + j.signals.map(s => '<li class="s' + s.lv + '"><i aria-hidden="true">' + ['✕', '!', '✓'][s.lv] + '</i><div><b>' + esc(s.t) + '</b><p>' + esc(s.d) + '</p></div></li>').join('') + '</ul>' +
+      (j.todo.length ? '<h3 class="mini-h">' + L('What to do first', 'ما الذي تفعله أولًا') + '</h3><ol class="todo">' + j.todo.map(s => '<li>' + esc(s.todo) + '</li>').join('') + '</ol>' : '') +
+      '<p class="hint">' + L('The score weighs the five points above. It is a quick guide from your own figures, before tax and loans, not a promise.', 'تجمع الدرجة النقاط الخمس أعلاه. هي دليل سريع من أرقامك قبل الضريبة والقروض وليست ضمانًا.') + '</p><button class="primary wide" data-cmd="ideaModel">' + L('Build my forecast from this', 'ابنِ توقعاتي من هذه الإجابات') + '</button>');
+  }
+  function afterIdea() {
+    const j = SVPlan.judge(state.idea); if (!j || !$('chIdea')) return;
+    C.divergingBars($('chIdea'), j.path.map((_, k) => String(k + 1)), j.path, fmtN, { pos: cssVar('--series-1'), neg: cssVar('--neg') });
+  }
+  function refreshIdea() { if ($('ideaOut')) { $('ideaOut').innerHTML = ideaOut(); afterIdea(); } }
+
+  // ------------------------------------------------------------ BUSINESS PLAN
+  function tabPlan() {
+    const pr = SVPlan.progress(state), any = res.V.sales.some(v => v > 0);
+    const head = '<div class="plan-p"><div class="plan-b"><i style="width:' + pr.done / pr.of * 100 + '%"></i></div><b>' + L(pr.done + ' of ' + pr.of + ' written', 'كُتب ' + pr.done + ' من ' + pr.of) + '</b></div>';
+    const secs = SVPlan.SECTIONS().map((s, k) => '<label class="plan-s"><span class="plan-n' + (SVPlan.written(state, s[0]) ? ' ok' : '') + '">' + (SVPlan.written(state, s[0]) ? '✓' : k + 1) + '</span><span class="plan-c"><b>' + esc(s[1]) + '</b><small>' + esc(s[2]) + '</small><textarea dir="auto" rows="3" data-p="plan.' + s[0] + '" data-t="s" placeholder="' + esc(s[3]) + '">' + esc((state.plan || {})[s[0]] || '') + '</textarea></span></label>').join('');
+    return card(L('Your plan', 'خطتك'), head + secs, '', L('Two or three sentences each are enough. Grey text is an example.', 'تكفي جملتان أو ثلاث لكل قسم. النص الرمادي مثال.')) +
+      card(L('The financial part, from your forecast', 'الجزء المالي من توقعاتك'), any ? SVReport.story(state, res).map(p => '<p class="story">' + p + '</p>').join('') : '<p class="empty">' + L('Type your numbers or test an idea first.', 'أدخل أرقامك أو اختبر فكرة أولًا.') + '</p>',
+        '<button class="primary" data-cmd="pdf">' + L('Print the plan (PDF)', 'اطبع الخطة (PDF)') + '</button>');
+  }
+
+  // ------------------------------------------------------------ SCENARIOS
+  function tabScenarios() {
+    if (!res.V.sales.some(v => v > 0)) return card(TITLES.scenarios, '<p class="empty">' + L('Type your numbers or test an idea first.', 'أدخل أرقامك أو اختبر فكرة أولًا.') + '</p>');
+    const S = SVPlan.scenarios(state, res), W = ['low', 'base', 'high'], y0 = res.years[res.H], y1 = res.years[res.N - 1], n = res.P - 1;
+    const names = { low: L('If things go worse', 'إذا ساءت الأمور'), base: L('Your forecast', 'توقعاتك'), high: L('If things go better', 'إذا تحسنت الأمور') };
+    const ask = [['volume', L('Quantity sold', 'الكمية المباعة'), '%'], ['price', L('Prices', 'الأسعار'), '%'], ['direct', L('Direct costs', 'التكاليف المباشرة'), '%'], ['running', L('Running costs', 'المصروفات التشغيلية'), '%'], ['late', L('Customers pay later by', 'تأخر سداد العملاء'), L('days', 'يوم')]];
+    const inp = { low: SVPlan.scenIn(state, 'low'), high: SVPlan.scenIn(state, 'high') };
+    const cell2 = (w, x) => (w === 'base' ? '<td class="dm">–</td>' : '<td><span class="sc-in"><input class="cell" data-p="scen.' + w + '.' + x[0] + '" data-t="n" inputmode="decimal" value="' + esc(disp(inp[w][x[0]])) + '" aria-label="' + esc(x[1] + ' · ' + names[w]) + '"><span class="u">' + x[2] + '</span></span></td>');
+    const out = (lbl, f) => '<tr><td>' + lbl + '</td>' + W.map(w => { const v = f(S[w]); return '<td' + (v < 0 ? ' class="neg"' : '') + '><b>' + amt(v) + '</b></td>'; }).join('') + '</tr>';
+    const sec = x => '<tr class="section"><td colspan="4">' + x + '</td></tr>';
+    const low = S.low.low < -0.5
+      ? '<div class="callout bad"><b class="i">!</b><div>' + L('If things go worse, cash runs short by ' + amt(-S.low.low) + ' in ' + S.low.lowYear + '. Agree an overdraft or cut spending before you need it.', 'إذا ساءت الأمور ينقص النقد بمقدار ' + amt(-S.low.low) + ' في ' + S.low.lowYear + '. اتفق على سحب على المكشوف أو خفّض الإنفاق قبل الحاجة إليه.') + '</div></div>'
+      : '<div class="callout ok"><b class="i">✓</b><div>' + L('Even if things go worse, the business does not run out of cash at any year end.', 'حتى إذا ساءت الأمور، لا ينفد النقد في نهاية أي سنة.') + '</div></div>';
+    return low + card(L('Side by side', 'جنبًا إلى جنب'), '<div class="table-wrap"><table class="fin scen-t"><thead><tr><th></th>' + W.map(w => '<th>' + names[w] + '</th>').join('') + '</tr></thead><tbody>' +
+      sec(L('What changes, compared with your forecast', 'ما الذي يتغير مقارنة بتوقعاتك')) + ask.map(x => '<tr><td>' + x[1] + '</td>' + W.map(w => cell2(w, x)).join('') + '</tr>').join('') +
+      sec(L('What happens', 'ما الذي يحدث')) + out(L('Sales in ' + y0, 'المبيعات في ' + y0), s => s.sales[0]) + out(L('Profit in ' + y0, 'الربح في ' + y0), s => s.profit[0]) + (n ? out(L('Profit in ' + y1, 'الربح في ' + y1), s => s.profit[n]) : '') +
+      out(L('Lowest year-end cash', 'أدنى نقد في نهاية سنة'), s => s.low) + out(L('Business value today', 'قيمة الشركة اليوم'), s => s.value) + '</tbody></table></div>', '<button class="small" data-cmd="scenReset">' + L('Use the usual values', 'استخدم القيم المعتادة') + '</button>',
+      L('Type a minus for a fall: −20 means 20% less. Each change applies to every forecast year. Costs set as a % of revenue stay at the same amount when sales change. Your forecast itself is not changed.', 'اكتب سالبًا للانخفاض: −20 تعني أقل بنسبة 20%. يُطبق كل تغيير على كل سنوات التوقع. وتبقى التكاليف المحددة كنسبة من الإيرادات بنفس المبلغ عند تغير المبيعات. ولا تتغير توقعاتك نفسها.')) +
+      card(L('Profit after tax, year by year', 'الربح بعد الضريبة سنة بسنة'), '<div class="chart" id="chScen"></div>', '<div class="legend" id="lgScen"></div>');
+  }
+  function afterScenarios() {
+    if (!$('chScen')) return;
+    const S = SVPlan.scenarios(state, res), col = { low: cssVar('--series-2'), base: cssVar('--series-3'), high: cssVar('--series-1') }, nm = { low: L('Worse', 'أسوأ'), base: L('Your forecast', 'توقعاتك'), high: L('Better', 'أفضل') }, W = ['low', 'base', 'high'];
+    $('lgScen').innerHTML = W.map(w => '<span><i style="background:' + col[w] + '"></i>' + nm[w] + '</span>').join('');
+    C.groupedBars($('chScen'), projIdx().map(i => String(res.years[i])), W.map(w => ({ name: nm[w], values: S[w].profit, color: col[w] })), fmtN, 0);
+  }
+
+  // ------------------------------------------------------------ NUMBER CHECKS (js/checks.js)
+  let issues = [], badText = {};
+  const cellKey = (p, i) => p + '|' + (i == null ? '' : i);
+  function findIssues() {
+    Object.keys(badText).forEach(k => { const b = badText[k], w = walk(b.p, false); if (/#/.test(b.p) && !w) delete badText[k]; }); // its row was removed
+    issues = Object.keys(badText).map(k => ({ id: 'text|' + k, sev: 'bad', page: badText[k].page, p: badText[k].p, i: badText[k].i, text: badText[k].text, msg: L('“' + badText[k].text + '” was not used. ', 'لم يُستخدم «' + badText[k].text + '». ') + badText[k].msg })).concat(SVChecks.list(state, res));
+  }
+  const findCell = x => view.querySelector('[data-p="' + CSS.escape(x.p) + '"][data-i="' + x.i + '"]') || view.querySelector('[data-p="' + CSS.escape(x.p) + '"]:not([data-i])');
+  /** Colour the cells that need a look: red = wrong, amber = unusual. */
+  function markCells() {
+    view.querySelectorAll('.num-bad, .num-warn').forEach(el => { el.classList.remove('num-bad', 'num-warn'); el.removeAttribute('aria-invalid'); el.removeAttribute('title'); delete el.dataset.issue; });
+    issues.forEach(x => {
+      if (x.page !== tab || x.id.indexOf('balance|') === 0) return;
+      const el = findCell(x); if (!el || el.dataset.issue) return;
+      el.classList.add(x.sev === 'bad' ? 'num-bad' : 'num-warn'); el.dataset.issue = x.id; el.title = x.msg; el.setAttribute('aria-invalid', 'true');
+      if (x.text != null && document.activeElement !== el) el.value = x.text;
+    });
+    showTip();
+  }
+  const issueButtons = (x, show) => (show ? '<button class="small" data-chk="show" data-id="' + esc(x.id) + '">' + L('Show me', 'أرني') + '</button>' : '') +
+    (x.fix != null ? '<button class="small fix" data-chk="fix" data-id="' + esc(x.id) + '">' + L('Change to ', 'غيّر إلى ') + disp(x.fix) + '</button>' : '') +
+    (x.sev === 'warn' ? '<button class="small" data-chk="ok" data-id="' + esc(x.id) + '">' + L('It is right', 'الرقم صحيح') + '</button>' : '');
+  /** On the pages where numbers are typed: a way out of the example company. */
+  function exampleNote() {
+    if (['dashboard', 'spread'].indexOf(tab) < 0 || !/\(fictional\)|\(بيانات وهمية\)/.test(state.meta.company || '')) return '';
+    return '<div class="callout info ex-note"><div>' + L('You are looking at an example company.', 'أنت تشاهد شركة تجريبية.') + '</div><span class="chk-b"><button class="small" data-tab="idea">' + L('I have a new idea', 'لدي فكرة جديدة') + '</button><button class="small fix" data-cmd="blank">' + L('Use my own numbers', 'استخدم أرقامي') + '</button></span></div>';
+  }
+  /** The numbers to check: everything on the dashboard, only this page's elsewhere. */
+  function checkPanel() {
+    const list = tab === 'dashboard' ? issues : issues.filter(x => x.page === tab);
+    if (!list.length) return '';
+    return '<section class="chk"><h2>' + L(list.length === 1 ? 'One number to check' : list.length + ' numbers to check', 'أرقام تحتاج مراجعة: ' + list.length) + '</h2><ul>' +
+      list.slice(0, 6).map(x => '<li class="' + x.sev + '"><i aria-hidden="true">' + (x.sev === 'bad' ? '✕' : '!') + '</i><span>' + esc(x.msg) + '</span><span class="chk-b">' + issueButtons(x, true) + '</span></li>').join('') + '</ul>' +
+      (list.length > 6 ? '<p class="hint">' + L('and ' + (list.length - 6) + ' more, marked on their pages.', 'و' + (list.length - 6) + ' أخرى محددة في صفحاتها.') + '</p>' : '') + '</section>';
+  }
+  function checkAction(what, id) {
+    const x = issues.find(y => y.id === id); if (!x) return;
+    if (what === 'show') {
+      if (x.page === 'assume' && assumeMode === 'simple' && !(tab === 'assume' && findCell(x)) && !KEY_DRIVERS.some(d => x.p === 'assume.' + d[0] + '.values')) assumeMode = 'detailed';
+      if (tab !== x.page) go(x.page);
+      if (!findCell(x) && x.page === 'spread') { showAllLines = true; renderTab(); }
+      const el = x.id.indexOf('balance|') === 0 ? view.querySelectorAll('#spreadTable tr.check td')[x.i + 1] : findCell(x);
+      if (el) { el.scrollIntoView({ block: 'center', inline: 'center' }); if (el.focus) el.focus({ preventScroll: true }); if (el.select) el.select(); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
+      return;
+    }
+    if (what === 'ok') { (state.meta.okChecks || (state.meta.okChecks = {}))[x.id] = String(x.value); changed(true); return; }
+    const a = getP(x.p);
+    // the same figure in every year is one entry on the simple page: correct all of them
+    if (Array.isArray(a) && x.p.indexOf('assume.') === 0 && a.length > 1 && a.every(v => String(v) === String(a[x.i]))) setP(x.p, null, a.map(() => x.fix)); else setP(x.p, x.i, x.fix);
+    if (document.activeElement) document.activeElement.blur();
+    changed(true); toast(L('Changed to ' + disp(x.fix) + '.', 'تم التغيير إلى ' + disp(x.fix) + '.'), true);
+  }
+  // the explanation follows the cell being edited
+  const tip = document.createElement('div'); tip.className = 'num-tip'; tip.hidden = true; tip.setAttribute('role', 'status'); document.body.appendChild(tip);
+  function showTip() {
+    const el = document.activeElement, x = el && el.dataset && el.dataset.issue && view.contains(el) ? issues.find(y => y.id === el.dataset.issue) : null;
+    tip.hidden = !x; if (!x) return;
+    tip.className = 'num-tip ' + x.sev; tip.innerHTML = '<span>' + esc(x.msg) + '</span>' + (x.fix != null || x.sev === 'warn' ? '<span class="chk-b">' + issueButtons(x) + '</span>' : '');
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = (r.bottom + h + 14 > innerHeight ? r.top - h - 8 : r.bottom + 8) + 'px';
+  }
+  tip.addEventListener('pointerdown', e => e.preventDefault()); // keep the cell focused while its fix is pressed
+  document.addEventListener('focusin', showTip); document.addEventListener('focusout', () => setTimeout(showTip, 0));
+  window.addEventListener('scroll', showTip, { passive: true, capture: true });
+
+  /** A figure typed straight into a statement. */
+  function editStatement(el) {
+    const key = el.dataset.ed, i = +el.dataset.i, r = SVChecks.parse(el.value), name = t(by()[key].label) + ' ' + res.years[i];
+    if (!r.ok) { toast(L('“' + el.value + '” was not used. ', 'لم يُستخدم «' + el.value + '». ') + r.msg); setTimeout(renderTab, 0); return; }
+    const done = SVChecks.setLine(state, key, i, r.value);
+    scheduleSave(); commit(); res = SV.run(state); findIssues(); renderKPIs(); setTimeout(renderTab, 0);
+    toast(done ? L(name + ' updated.', 'تم تحديث ' + name + '.') : L(name + ' cannot reach that figure, so it was left as it was.', 'لا يمكن أن يصل ' + name + ' إلى هذا الرقم، فبقي كما هو.'), done);
+  }
+
+  // ------------------------------------------------------------ undo / redo
+  let undoS = [], redoS = [], lastSnap = JSON.stringify(state);
+  function commit() {
+    const now = JSON.stringify(state); if (now === lastSnap) return;
+    undoS.push(lastSnap); if (undoS.length > 60) undoS.shift();
+    redoS.length = 0; lastSnap = now; historyButtons();
+  }
+  function stepHistory(from, to) {
+    if (from === undoS) commit();
+    if (!from.length) return;
+    to.push(lastSnap); lastSnap = from.pop(); state = JSON.parse(lastSnap); badText = {}; growUndo = null;
+    if (document.activeElement) document.activeElement.blur();
+    pending = false; scheduleSave(); recalc(); historyButtons();
+  }
+  function historyButtons() { document.querySelectorAll('[data-cmd="undo"]').forEach(b => { b.disabled = !undoS.length; }); document.querySelectorAll('[data-cmd="redo"]').forEach(b => { b.disabled = !redoS.length; }); }
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase(); if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y')) return;
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && (!view.contains(a) || a.value !== a.defaultValue)) return; // still typing: the browser undoes the letters
+    e.preventDefault(); if (k === 'y' || e.shiftKey) stepHistory(redoS, undoS); else stepHistory(undoS, redoS);
+  });
+  let toastT = null;
+  function toast(msg, undo) {
+    let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.innerHTML = '<span>' + esc(msg) + '</span>' + (undo ? '<button data-cmd="undo">' + L('Undo', 'تراجع') + '</button>' : ''); el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 6000);
+  }
+
   // ------------------------------------------------------------ page chrome
-  const ORDER = ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'risks', 'grow'];
+  const ORDER = ['dashboard', 'idea', 'plan', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'scenarios', 'risks', 'grow'];
   const INPUT_PAGES = { assume: 1, segments: 1, fixed: 1, debt: 1 };
   const TITLES = {
+    idea: L('Test an idea', 'اختبر فكرتك'), plan: L('Business plan', 'خطة العمل'), scenarios: L('Scenarios', 'السيناريوهات'),
     dashboard: L('Dashboard', 'لوحة المتابعة'), spread: L('Past results', 'النتائج السابقة'), assume: L('Forecast', 'التوقعات'), segments: L('Products', 'المنتجات'), fixed: L('Equipment', 'المعدات'), debt: L('Loans & cash', 'القروض والنقد'),
     statements: L('Financial statements', 'القوائم المالية'), ratios: L('Key ratios', 'المؤشرات المالية'), valuation: L('Business value', 'قيمة الشركة'), risks: L('Risks', 'المخاطر'), grow: L('Growth plan', 'خطة النمو')
   };
   const stepTag = (n, opt) => L('Step ' + n + ' of 5' + (opt ? ' · optional' : ''), 'الخطوة ' + n + ' من 5' + (opt ? ' · اختيارية' : ''));
   const PAGES = {
     dashboard: ['', L('How is the business doing?', 'كيف حال الشركة؟'), L('Your business at a glance, once your numbers are in.', 'شركتك في لمحة، بعد إدخال أرقامك.')],
+    idea: ['', TITLES.idea, L('A few questions about a new business or product. See if it can make money before you spend on it.', 'أسئلة قليلة عن مشروع أو منتج جديد. اعرف هل يمكن أن يربح قبل أن تنفق عليه.')],
+    plan: ['', TITLES.plan, L('Write the plan one short answer at a time. The figures come from your forecast.', 'اكتب الخطة إجابة قصيرة في كل مرة. وتأتي الأرقام من توقعاتك.')],
+    scenarios: ['', TITLES.scenarios, L('What happens to profit and cash if things go worse, or better, than planned.', 'ماذا يحدث للربح والنقد إذا سارت الأمور أسوأ أو أفضل من المخطط.')],
     spread: [stepTag(1), TITLES.spread, L('What the business sold, spent, owned and owed in the last years.', 'ما باعته الشركة وأنفقته وما تملكه وما عليها في السنوات السابقة.')],
     assume: [stepTag(2), TITLES.assume, L('What do you expect in the coming years? One number for each question is enough.', 'ماذا تتوقع في السنوات القادمة؟ يكفي رقم واحد لكل سؤال.')],
     segments: [stepTag(3, 1), TITLES.segments, L('Forecast sales as quantity × price for each product. Skip this if one total is enough.', 'توقع المبيعات بالكمية × السعر لكل منتج. تجاوز هذه الخطوة إذا كان إجمالي واحد يكفيك.')],
@@ -797,7 +970,7 @@
   // ------------------------------------------------------------ PDF report dialog
   let reportOpts = Object.assign({}, SVReport.DEFAULTS);
   try { Object.assign(reportOpts, JSON.parse(localStorage.getItem('sv:report') || '{}')); } catch (e) { /* ignore */ }
-  const SECTIONS_PDF = [['summary', 'Summary & charts'], ['assumptions', 'Forecast assumptions'], ['is', 'Income statement'], ['bs', 'Balance sheet'], ['cf', 'Cash flow'], ['ratios', L('Key ratios', 'المؤشرات المالية')], ['valuation', L('Business value', 'قيمة الشركة')], ['risks', 'Risks and how to avoid them'], ['grow', L('Growth plan', 'خطة النمو')], ['glossary', 'Glossary & method notes']];
+  const SECTIONS_PDF = [['summary', 'Summary & charts'], ['plan', TITLES.plan], ['assumptions', 'Forecast assumptions'], ['is', 'Income statement'], ['bs', 'Balance sheet'], ['cf', 'Cash flow'], ['ratios', L('Key ratios', 'المؤشرات المالية')], ['valuation', L('Business value', 'قيمة الشركة')], ['risks', 'Risks and how to avoid them'], ['grow', L('Growth plan', 'خطة النمو')], ['glossary', 'Glossary & method notes']];
   function openReportDialog() {
     closeDialog();
     const many = res.N > 13;
@@ -823,21 +996,26 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDialog(); });
 
   // ------------------------------------------------------------ rendering
-  const TABS = { dashboard: [tabDashboard, afterDashboard], grow: [tabGrow], spread: [tabSpread], assume: [tabAssume], segments: [tabSegments], fixed: [tabFixed], debt: [tabDebt], statements: [tabStatements], ratios: [tabRatios], valuation: [tabValuation], risks: [tabRisks] };
+  const TABS = { idea: [tabIdea, afterIdea], plan: [tabPlan], scenarios: [tabScenarios, afterScenarios], dashboard: [tabDashboard, afterDashboard], grow: [tabGrow], spread: [tabSpread], assume: [tabAssume], segments: [tabSegments], fixed: [tabFixed], debt: [tabDebt], statements: [tabStatements], ratios: [tabRatios], valuation: [tabValuation], risks: [tabRisks] };
   function renderTab() {
     const a = document.activeElement;
     let keep = null;
-    if (a && a.dataset && a.dataset.p && view.contains(a) && a.tagName === 'INPUT' && a.type !== 'checkbox') {
+    if (a && a.dataset && a.dataset.ed && view.contains(a)) keep = { ed: a.dataset.ed, i: a.dataset.i };
+    else if (a && a.dataset && a.dataset.p && view.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'checkbox') {
       keep = { p: a.dataset.p, i: a.dataset.i, v: a.value, s: a.selectionStart, e: a.selectionEnd };
     }
     const scrolls = Array.from(view.querySelectorAll('.table-wrap')).map(w => [w.scrollLeft, w.scrollTop]);
     const t = TABS[tab] || TABS.dashboard, any = res.V.sales.some(v => v > 0);
     $('kpis').hidden = !INPUT_PAGES[tab] || !any;
     $('years').hidden = !INPUT_PAGES[tab] || !any;
-    view.innerHTML = (tab === 'dashboard' && any ? dashHeader() : pageHeader()) + t[0]() + pageFooter();
+    view.innerHTML = (tab === 'dashboard' && any ? dashHeader() : pageHeader()) + exampleNote() + checkPanel() + t[0]() + pageFooter();
     if (t[1]) t[1]();
+    markCells();
     view.querySelectorAll('.table-wrap').forEach((w, k) => { if (scrolls[k]) { w.scrollLeft = scrolls[k][0]; w.scrollTop = scrolls[k][1]; } });
-    if (keep) {
+    if (keep && keep.ed) {
+      const el = view.querySelector('[data-ed="' + CSS.escape(keep.ed) + '"][data-i="' + keep.i + '"]');
+      if (el) { el.focus({ preventScroll: true }); el.select(); }
+    } else if (keep) {
       const sel = '[data-p="' + CSS.escape(keep.p) + '"]' + (keep.i != null ? '[data-i="' + keep.i + '"]' : ':not([data-i])');
       const el = view.querySelector(sel);
       if (el) { el.value = keep.v; el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch (e) { /* ignore */ } }
@@ -859,7 +1037,7 @@
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* offline support is optional */ }); });
   }
   function recalc() {
-    res = SV.run(state);
+    res = SV.run(state); findIssues();
     if (document.activeElement !== $('company')) $('company').value = state.meta.company || '';
     renderKPIs();
     renderTab();
@@ -874,9 +1052,10 @@
       redraw the tab when the cell is left (Enter / Tab / click elsewhere), so the caret is never disturbed. */
   function changed(immediate) {
     scheduleSave();
-    if (immediate) { pending = false; recalc(); return; }
-    res = SV.run(state);
-    renderKPIs();
+    if (immediate) { commit(); pending = false; recalc(); return; }
+    res = SV.run(state); findIssues();
+    renderKPIs(); markCells();
+    if (tab === 'idea') refreshIdea();
     pending = true;
   }
   function flush() { if (pending) { pending = false; setTimeout(renderTab, 0); } }
@@ -888,10 +1067,25 @@
     if (t === 's') return el.value;
     return parseNum(el.value);
   }
+  let editStart = null; // the figure a cell held when it was entered
+  document.addEventListener('focusin', e => {
+    const d = e.target.dataset;
+    if (!d || !d.p || d.t !== 'n') return;
+    const v = getP(d.p, d.all || d.i == null ? null : +d.i);
+    editStart = { key: cellKey(d.p, d.i), val: Array.isArray(v) ? v.slice() : v == null ? '' : v };
+  });
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'company') { state.meta.company = el.value; scheduleSave(); return; }
     if (!el.dataset || !el.dataset.p || el.tagName === 'SELECT' || el.type === 'checkbox') return;
+    if (el.dataset.t === 'n') {
+      const r = SVChecks.parse(el.value), key = cellKey(el.dataset.p, el.dataset.i);
+      if (!r.ok) { badText[key] = { page: tab, p: el.dataset.p, i: el.dataset.i == null ? null : +el.dataset.i, text: el.value, msg: r.msg };
+        if (editStart && editStart.key === key) setP(el.dataset.p, el.dataset.all || el.dataset.i == null ? null : +el.dataset.i, editStart.val); // back to the figure before this edit, not a half-typed one
+        changed(false); return;
+      }
+      delete badText[key];
+    }
     if (el.dataset.all) { const v = coerce(el); setP(el.dataset.p, null, new Array(res.P).fill(v)); } // simple view: same value every year
     else setP(el.dataset.p, el.dataset.i != null ? +el.dataset.i : null, coerce(el));
     changed(false);
@@ -910,13 +1104,14 @@
     if (el.id === 'showHiddenRisks') { showHiddenRisks = el.checked; renderTab(); return; }
     if (el.closest && el.closest('.dialog')) return;
     if (el.id === 'importFile') return;
-    if (el.id === 'company') return;
+    if (el.id === 'company') { commit(); return; }
+    if (el.dataset && el.dataset.ed) { editStatement(el); return; }
     if (!el.dataset || !el.dataset.p) return;
     if (el.tagName === 'SELECT' || el.type === 'checkbox') {
       setP(el.dataset.p, el.dataset.i != null ? +el.dataset.i : null, coerce(el));
       changed(true);
     } else {
-      pending = true; flush(); // cell committed: redraw (focus moves to wherever the user went)
+      commit(); pending = true; flush(); // cell committed: redraw (focus moves to wherever the user went)
     }
   });
   document.addEventListener('keydown', e => {
@@ -1039,7 +1234,18 @@
       t.cp = new Array(P()).fill(0).map((_, k) => (k < yrs ? Math.round(each) : 0));
       changed(true); return;
     }
+    if (b.dataset.chk) { checkAction(b.dataset.chk, b.dataset.id); return; }
     const cmd = b.dataset.cmd;
+    if (cmd === 'undo') { stepHistory(undoS, redoS); return; }
+    if (cmd === 'redo') { stepHistory(redoS, undoS); return; }
+    if (cmd === 'ideaExample') { state.idea = SVPlan.EXAMPLE(); changed(true); return; }
+    if (cmd === 'ideaClear') { state.idea = {}; changed(true); return; }
+    if (cmd === 'scenReset') { delete state.scen; changed(true); return; }
+    if (cmd === 'ideaModel') {
+      if (!SVPlan.judge(state.idea) || !confirm(L('Build a five-year forecast from these answers? It replaces the model that is open now. Undo brings it back.', 'بناء توقعات خمس سنوات من هذه الإجابات؟ ستحل محل النموذج المفتوح الآن، ويمكن استعادته بزر التراجع.'))) return;
+      state = SVPlan.toModel(state, state.idea); growUndo = null; badText = {}; tab = 'dashboard'; dashTab = 'overview'; focusYear = null; changed(true); window.scrollTo(0, 0);
+      toast(L('Your forecast is ready. Change any figure in the steps on the menu.', 'توقعاتك جاهزة. غيّر أي رقم من خطوات القائمة.')); return;
+    }
     if (cmd === 'pdf') { openReportDialog(); return; }
     if (cmd === 'makePdf') { makePdf(); return; }
     if (cmd === 'demo' && confirm(L('Replace the current model with the fictional demo company?', 'استبدال النموذج الحالي بالشركة التجريبية الوهمية؟'))) { state = SVStore.demo(); growUndo = null; changed(true); }
@@ -1112,6 +1318,9 @@
   // ------------------------------------------------------------ command bar: jump anywhere, run a command, or ask Claude
   const COMMANDS = [
     [TITLES.dashboard, 'page', () => go('dashboard'), 'home dashboard summary overview'],
+    [TITLES.idea, 'page', () => go('idea'), 'test idea startup new business check feasibility فكرة مشروع جديد'],
+    [TITLES.plan, 'page', () => go('plan'), 'business plan write خطة عمل'],
+    [TITLES.scenarios, 'page', () => go('scenarios'), 'scenarios what if worst best case سيناريو'],
     [TITLES.spread, 'page', () => go('spread'), 'past results history actual inputs settings years currency company'],
     [TITLES.assume, 'page', () => go('assume'), 'drivers growth forecast assumptions'],
     [TITLES.segments, 'page', () => go('segments'), 'products volume price segments'],
@@ -1191,6 +1400,10 @@
     fmtN, pct1
   };
 
-  recalc();
+  // links from the home page: app.html#idea, app.html#plan …
+  const fromHash = () => { const h = location.hash.slice(1); if (TABS[h]) { tab = h; return true; } return false; };
+  fromHash();
+  window.addEventListener('hashchange', () => { if (fromHash()) { renderTab(); window.scrollTo(0, 0); } });
+  recalc(); historyButtons();
   if (location.hash === '#report') SVReport.open(state, res, Object.assign({}, reportOpts, { noPrint: true })); // headless PDF rendering
 })();

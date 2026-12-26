@@ -52,19 +52,20 @@
 
   /** Plain-language summary paragraphs (HTML). */
   function story(state, res) {
-    const V = res.V, H = res.H, N = res.N, P = res.P, d = res.dcf, y = res.years, cur = state.meta.currency || '';
+    const V = res.V, H = res.H, N = res.N, d = res.dcf, y = res.years, cur = state.meta.currency || '';
     setUnits(state.meta.units);
-    const s0 = V.sales[H - 1], s1 = V.sales[N - 1];
-    const cagr = Math.pow(s1 / s0, 1 / P) - 1;
-    const m0 = res.ratios.npatPct[H - 1], m1 = res.ratios.npatPct[N - 1];
+    const b = V.sales[H - 1] > 0 ? H - 1 : H; // a new business has no past sales: start from its first forecast year
+    const s0 = V.sales[b], s1 = V.sales[N - 1];
+    const cagr = N - 1 > b ? Math.pow(s1 / s0, 1 / (N - 1 - b)) - 1 : 0;
+    const m0 = res.ratios.npatPct[b], m1 = res.ratios.npatPct[N - 1];
     const peakGap = Math.max.apply(null, V.fundingGap.slice(H));
     const gapYear = y[H + V.fundingGap.slice(H).indexOf(peakGap)];
     const out = [];
     const amt = v => '<b>' + cur + ' ' + big(v) + '</b>';
     const trend = isFinite(m0) && isFinite(m1) ? (m1 > m0 + 0.002 ? L(' (improving)', ' (في تحسن)') : m1 < m0 - 0.002 ? L(' (declining)', ' (في تراجع)') : L(' (broadly stable)', ' (مستقر تقريبًا)')) : '';
     const per = m => (isFinite(m) ? (m * 100).toFixed(0) : 'n/a');
-    out.push(L('Sales are expected to go from ' + amt(s0) + ' in ' + y[H - 1] + ' to ' + amt(s1) + ' in ' + y[N - 1] + ', about <b>' + pct(cagr) + ' a year</b>. Out of every 100 of sales, ' + per(m0) + ' is left as profit now and <b>' + per(m1) + '</b> in ' + y[N - 1] + trend + '.',
-      'من المتوقع أن ترتفع المبيعات من ' + amt(s0) + ' في ' + y[H - 1] + ' إلى ' + amt(s1) + ' في ' + y[N - 1] + '، أي نحو <b>' + pct(cagr) + ' سنويًا</b>. ومن كل 100 مبيعات يتبقى ' + per(m0) + ' ربحًا الآن و<b>' + per(m1) + '</b> في ' + y[N - 1] + trend + '.'));
+    out.push(L('Sales are expected to go from ' + amt(s0) + ' in ' + y[b] + ' to ' + amt(s1) + ' in ' + y[N - 1] + ', about <b>' + pct(cagr) + ' a year</b>. Out of every 100 of sales, ' + per(m0) + ' is left as profit ' + (b < H ? 'now' : 'in ' + y[b]) + ' and <b>' + per(m1) + '</b> in ' + y[N - 1] + trend + '.',
+      'من المتوقع أن ترتفع المبيعات من ' + amt(s0) + ' في ' + y[b] + ' إلى ' + amt(s1) + ' في ' + y[N - 1] + '، أي نحو <b>' + pct(cagr) + ' سنويًا</b>. ومن كل 100 مبيعات يتبقى ' + per(m0) + ' ربحًا ' + (b < H ? 'الآن' : 'في ' + y[b]) + ' و<b>' + per(m1) + '</b> في ' + y[N - 1] + trend + '.'));
     out.push(peakGap > 0.5
       ? L('The plan needs <b>additional funding</b>: the cash shortfall peaks at ' + amt(peakGap) + ' in ' + gapYear + '.',
         'تحتاج الخطة إلى <b>تمويل إضافي</b>: يبلغ العجز النقدي ذروته عند ' + amt(peakGap) + ' في ' + gapYear + '.')
@@ -85,7 +86,7 @@
   }
 
   // ------------------------------------------------------------------ report document
-  const DEFAULTS = { summary: true, assumptions: true, is: true, bs: true, cf: true, ratios: true, valuation: true, risks: true, grow: true, glossary: true, years: 'compact', preparedBy: '' };
+  const DEFAULTS = { summary: true, plan: true, assumptions: true, is: true, bs: true, cf: true, ratios: true, valuation: true, risks: true, grow: true, glossary: true, years: 'compact', preparedBy: '' };
 
   function build(state, res, o) {
     const SV = root.SV, V = res.V, H = res.H, N = res.N, d = res.dcf, cur = state.meta.currency || '', units = ((state.meta.currency || '') + ' ' + (state.meta.units || '')).trim();
@@ -122,6 +123,11 @@
       pages.push('<section class="r-page">' + pageHead('Performance at a glance', 'Lighter bars are actual years; the rest are forecasts.') +
         '<div class="r-chart-title">' + L('Sales and profit after tax', 'المبيعات والربح بعد الضريبة') + '</div><div class="chart r-chart" id="rcRev"></div>' +
         '<div class="r-chart-title">' + L('Cash at the end of each year (below the line: a shortfall)', 'النقد في نهاية كل سنة (أسفل الخط: عجز)') + '</div><div class="chart r-chart" id="rcFcff"></div></section>');
+    }
+
+    if (o.plan && root.SVPlan) {
+      const secs = root.SVPlan.SECTIONS().filter(x => String((state.plan || {})[x[0]] || '').trim());
+      if (secs.length) pages.push('<section class="r-page">' + pageHead(L('Business plan', 'خطة العمل')) + secs.map(x => '<div class="r-plan"><h3>' + esc(x[1]) + '</h3><p data-noi18n dir="auto">' + esc(state.plan[x[0]]).replace(/\n/g, '<br>') + '</p></div>').join('') + '</section>');
     }
 
     if (o.assumptions) {

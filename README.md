@@ -130,3 +130,9 @@ tests/engine.test.html engine tests
 tools/serve.py         no-cache dev server
 install.ps1 / uninstall.ps1
 ```
+
+## Planning and number checks
+
+- **Test an idea**, **Business plan** and **Scenarios** (`js/plan.js`): score a new idea, turn the answers into a forecast, write the plan, compare worse and better cases.
+- **Number checks** (`js/checks.js`): mistyped or unusual figures are marked with the reason and, where it is clear, a one-click correction. Figures can also be typed straight into the income statement and balance sheet.
+- **Undo / redo**: the buttons in the top bar, or Ctrl+Z / Ctrl+Y.
