@@ -23,29 +23,24 @@
 
   // Ratios worth explaining to a non-specialist reader.
   const KEY_RATIOS = [
-    ['salesGrowth', 'Revenue growth', 'How fast revenue grows year on year.'],
-    ['gpm', 'Gross margin', 'Share of revenue left after the direct cost of sales.'],
-    ['ebitdaPct', 'EBITDA margin', 'Operating cash profit (before depreciation, interest and tax) per unit of revenue.'],
-    ['npatPct', 'Net margin', 'Profit after tax per unit of revenue.'],
-    ['roe', 'Return on equity', 'Profit after tax earned on the owner’s money in the business.'],
-    ['current', 'Current ratio', 'Short-term assets ÷ short-term liabilities. Above 1.0 means short-term obligations are covered.'],
-    ['quick', 'Quick ratio', 'Like the current ratio but excluding inventory — the most liquid cover.'],
-    ['debtEquity', 'Debt / equity', 'Loans for each 1 of the owner’s money. Lower means less financial risk.'],
-    ['netDebtEbitda', 'Net debt / EBITDA', 'Years of operating cash profit needed to repay net debt.'],
-    ['icEbitda', 'Interest cover (EBITDA)', 'How many times operating cash profit covers interest expense.'],
-    ['arDays', 'Receivable days', 'Average days customers take to pay.'],
-    ['invDays', 'Inventory days', 'Days of cost of sales held as stock.'],
-    ['apDays', 'Payable days', 'Average days taken to pay suppliers.'],
-    ['ccc', 'Cash conversion cycle', 'Receivable days + inventory days − payable days: how long cash is tied up in operations.'],
-    ['roa', 'Return on assets', 'Profit after tax earned on everything the business owns.'],
-    ['nwc', 'Net working capital', 'Short-term assets less short-term liabilities: the cushion for daily running.'],
-    ['opm', 'Operating margin', 'Profit left after all running costs, before interest and tax.'],
-    ['niGrowth', 'Net profit growth', 'How fast profit grows year on year.']
+    ['salesGrowth', 'Revenue growth', 'How fast sales grow each year.'],
+    ['niGrowth', 'Net profit growth', 'How fast profit grows each year.'],
+    ['gpm', 'Gross margin', 'Share of sales left after the direct cost of what you sell.'],
+    ['opm', 'Operating margin', 'Share left after all running costs, before loan interest and tax.'],
+    ['npatPct', 'Net margin', 'Share left after every cost and tax.'],
+    ['arDays', 'Days customers take to pay', 'Fewer is better: you get your money sooner.'],
+    ['invDays', 'Days stock is held', 'Fewer is better: less money sits on the shelf.'],
+    ['apDays', 'Days you take to pay suppliers', 'More days keep cash with you longer, if suppliers agree.'],
+    ['ccc', 'Days your cash is tied up', 'From paying for goods to being paid for them.'],
+    ['current', 'Cover for bills due within a year', 'Above 1.0 means you can cover the bills due within a year.'],
+    ['debtEquity', 'Loans for each 1 of your own money', 'Lower is safer.'],
+    ['icEbitda', 'Times cash profit covers loan interest', 'Lenders like 3 or more.'],
+    ['roe', 'Profit on your own money', 'What each 100 you put in the business earns in a year.']
   ];
   const GLOSSARY = [
     ['A / E', 'Actual (historical) year / Estimated (projected) year.'],
     ['Operating profit', 'Sales less all running costs and depreciation, before interest and tax.'],
-    ['EBITDA', 'Operating profit before depreciation: close to the cash the business earns from its daily work.'],
+
     ['Net profit', 'What is left for the owner after all costs, interest and tax.'],
     ['Working capital', 'Money tied up in stock and unpaid customer invoices, less what is owed to suppliers.'],
     ['Free cash flow', 'Cash left after running the business and buying equipment.'],
@@ -75,12 +70,6 @@
         'تحتاج الخطة إلى <b>تمويل إضافي</b>: يبلغ العجز النقدي ذروته عند ' + amt(peakGap) + ' في ' + gapYear + '.')
       : L('The plan is <b>self-funding</b>: no extra financing is required, and surplus cash builds to ' + cur + ' ' + big(V.excessSec[N - 1] + V.cash[N - 1]) + ' by ' + y[N - 1] + '.',
         'الخطة <b>ممولة ذاتيًا</b>: لا حاجة إلى تمويل إضافي، ويتراكم فائض النقد ليصل إلى ' + cur + ' ' + big(V.excessSec[N - 1] + V.cash[N - 1]) + ' بحلول ' + y[N - 1] + '.'));
-    const fails = [];
-    res.covenants.forEach(c => { for (let i = H; i < N; i++) if (c.results[i] === false) { fails.push(tt(c.label)); break; } });
-    if (res.covenants.length) out.push(fails.length
-      ? L('<b>Loan covenant warning:</b> ' + esc(fails.join(', ')) + ' fail' + (fails.length === 1 ? 's' : '') + ' in at least one forecast year.',
-        '<b>تحذير من شروط القروض:</b> لا يتحقق ' + esc(fails.join('، ')) + ' في سنة متوقعة واحدة على الأقل.')
-      : L('All ' + res.covenants.length + ' loan covenant tests pass in every forecast year.', 'تتحقق جميع اختبارات شروط القروض (' + res.covenants.length + ') في كل سنة متوقعة.'));
     out.push(isFinite(d.bridge.equity)
       ? L('At a required return of <b>' + pct(d.wacc) + '</b> a year, the business is worth about ' + amt(d.bridge.equity) + ' after repaying its loans. About ' + pct(d.tvShare) + ' of the value before loans comes from the years after ' + y[N - 1] + ', so treat it as an estimate.',
         'بعائد مطلوب <b>' + pct(d.wacc) + '</b> سنويًا، تساوي الشركة نحو ' + amt(d.bridge.equity) + ' بعد سداد قروضها. ويأتي نحو ' + pct(d.tvShare) + ' من القيمة قبل القروض من السنوات التالية لسنة ' + y[N - 1] + '، لذا اعتبرها تقديرًا.')
@@ -174,9 +163,7 @@
     }
     if (o.ratios) {
       const kr = KEY_RATIOS.map(r => { const m = SV.RATIO_INDEX[r[0]]; return '<tr><td>' + esc(r[1]) + '<div class="r-expl">' + esc(r[2]) + '</div></td>' + idx.map(i => '<td class="' + (i < H ? 'a' : '') + '">' + fmtR(res.ratios[r[0]][i], m.fmt) + '</td>').join('') + '</tr>'; }).join('');
-      const cov = res.covenants.length ? '<h3>Loan covenant tests</h3><table class="r-tbl r-small">' + head('Test') + '<tbody>' + res.covenants.map(c => '<tr><td>' + esc(c.label) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + '</td>' +
-        idx.map(i => '<td class="' + (i < H ? 'a' : '') + '">' + (c.results[i] === null ? '–' : '<span class="' + (c.results[i] ? 'pass' : 'fail') + '">' + (c.results[i] ? '✓ Pass' : '✕ Fail') + '</span>') + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '';
-      pages.push('<section class="r-page">' + pageHead('Key performance indicators', 'What each KPI means is explained under its name.') + '<table class="r-tbl r-ratios">' + head('KPI') + '<tbody>' + kr + '</tbody></table>' + cov + '</section>');
+      pages.push('<section class="r-page">' + pageHead('Key performance indicators', 'What each KPI means is explained under its name.') + '<table class="r-tbl r-ratios">' + head('KPI') + '<tbody>' + kr + '</tbody></table></section>');
     }
     if (o.valuation) {
       const r = d.rows, ks = r.year.map((_, k) => k), b = d.bridge;

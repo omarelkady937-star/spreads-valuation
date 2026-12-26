@@ -43,8 +43,7 @@
       case 'income_statement': return Object.assign(base, { rows: lineRows(res, ['is', 'memo']) });
       case 'balance_sheet': return Object.assign(base, { rows: lineRows(res, ['ca', 'fa', 'nca', 'cl', 'ncl', 'eq']).concat([{ key: 'check', label: 'Balance check (assets − liabilities & equity)', values: V.check.map(round) }]) });
       case 'cash_flow': return Object.assign(base, { rows: SV.CF_ROWS.map(r => ({ key: r[0], label: r[1], values: res.cf[r[0]].map(round) })).filter(r => r.values.some(v => v && Math.abs(v) > 0.5)) });
-      case 'ratios': return Object.assign(base, { groups: SV.KPI_GROUPS.map(g => ({ group: g[0], ratios: g[1].map(r => ({ key: r[0], label: r[1], format: r[2], values: res.ratios[r[0]].map(v => (isFinite(v) ? Math.round(v * 10000) / 10000 : null)) })) })),
-        covenants: res.covenants.map(c => ({ test: c.label + ' ' + c.op + ' ' + c.threshold, results: c.results })) });
+      case 'ratios': return Object.assign(base, { groups: SV.KPI_GROUPS.map(g => ({ group: g[0], ratios: g[1].map(r => ({ key: r[0], label: r[1], format: r[2], values: res.ratios[r[0]].map(v => (isFinite(v) ? Math.round(v * 10000) / 10000 : null)) })) })) });
       case 'valuation': { const v = st.valuation; return Object.assign(base, { valuation_inputs: { required_return: v.simpleRate, growth: v.growth, terminal: v.terminal, exitMultiple: v.exitMultiple, taxRate: v.taxRate }, required_return_used_pct: round(d.wacc * 100),
         cash_flows: d.rows.year.map((y, k) => ({ year: y, operating_profit: round(d.rows.ebit[k]), tax: round(d.rows.taxOnEbit[k]), depreciation: round(d.rows.da[k]), equipment: round(d.rows.capex[k]), change_wc: round(d.rows.chgWC[k]), cash_earned: round(d.rows.fcff[k]), worth_today: round(d.rows.pv[k]) })),
         value_of_later_years: round(d.pvTV), value_before_loans: round(d.ev), loans: round(d.bridge.debt), cash: round(d.bridge.cash), business_value: round(d.bridge.equity), later_years_share_pct: round(d.tvShare * 100) }); }
@@ -73,7 +72,7 @@
       }
       default: { // overview
         return Object.assign(base, { summary: SVReport.story(st, res).map(s => s.replace(/<[^>]+>/g, '')), key: { business_value: round(d.bridge.equity), value_before_loans: round(d.ev), required_return_pct: round(d.wacc * 100),
-          revenue: V.sales.map(round), ebitda_margin_pct: res.ratios.ebitdaPct.map(v => round(v * 100)), net_profit: V.npaui.map(round), free_cash_flow: res.cf.fcf.map(round), financing_needed: V.fundingGap.map(round) }, pages: app().pages() });
+          revenue: V.sales.map(round), operating_margin_pct: res.ratios.opm.map(v => round(v * 100)), net_profit: V.npaui.map(round), free_cash_flow: res.cf.fcf.map(round), financing_needed: V.fundingGap.map(round) }, pages: app().pages() });
       }
     }
   }
@@ -88,7 +87,7 @@
   const VAL_FIELDS = { simpleRate: 'n', taxRate: 'n', growth: 'n', exitMultiple: 'n', terminal: ['gordon', 'exit'] };
   const TOOLS = [
     { name: 'get_model_data', eager_input_streaming: true,
-      description: 'Read the current financial model. Always call this before answering questions about numbers; never guess figures. Sections: overview (summary + key figures), income_statement, balance_sheet, cash_flow, ratios (the KPIs, incl. loan covenant results), valuation (DCF), assumptions (every forecast driver with its method, allowed methods, values and historical average), debt (loans, credit line (id revolver), leases, financing needed), fixed_assets, checks (balance and reconciliation problems).',
+      description: 'Read the current financial model. Always call this before answering questions about numbers; never guess figures. Sections: overview (summary + key figures), income_statement, balance_sheet, cash_flow, ratios (the key ratios), valuation (business value), assumptions (every forecast driver with its method, allowed methods, values and historical average), debt (loans, credit line (id revolver), leases, financing needed), fixed_assets, checks (balance and reconciliation problems).',
       input_schema: { type: 'object', properties: { section: { type: 'string', enum: SECTIONS } }, required: ['section'], additionalProperties: false } },
     { name: 'update_assumptions', eager_input_streaming: true,
       description: 'Change forecast drivers. Each change names a line key (from get_model_data assumptions), optionally a new method (must be one of that line\'s allowed_methods), and either `values` (one number per forecast year, first year first) or `value` (same number for every year). Percent methods take numbers like 12 for 12%. Changes apply immediately; the user can undo them. Only change what the user asked for.',
@@ -100,7 +99,7 @@
       description: 'Change the interest terms of one loan (id from get_model_data debt; the credit line has id "revolver"): rate (% a year), rate_step (percentage points added each year, e.g. 0.5), pik (true = interest is added to the principal instead of paid in cash; not for the credit line).',
       input_schema: { type: 'object', properties: { loan_id: { type: 'string' }, rate: { type: 'number' }, rate_step: { type: 'number' }, pik: { type: 'boolean' } }, required: ['loan_id'], additionalProperties: false } },
     { name: 'open_page', eager_input_streaming: true,
-      description: 'Show a page of the app to the user: dashboard (summary), spread (past results), assume (forecast), segments (products), fixed (equipment), debt (loans & cash), statements, ratios (key ratios), valuation (business value), risks, grow (growth plan).',
+      description: 'Show a page of the app to the user: dashboard, spread (past results), assume (forecast), segments (products), fixed (equipment), debt (loans & cash), statements, ratios (key ratios), valuation (business value), risks, grow (growth plan).',
       input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'risks', 'grow'] } }, required: ['page'], additionalProperties: false } }
   ];
 

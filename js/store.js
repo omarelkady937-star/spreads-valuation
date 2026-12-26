@@ -133,7 +133,7 @@
     s.fixedAssets = Object.assign({ additions: {}, disposals: {} }, s.fixedAssets);
     s.fixedAssets.disposals = Object.assign({ land: {}, building: {}, machinery: {}, other: {} }, s.fixedAssets.disposals);
     s.debt = Object.assign({ existing: [], leases: [], revolver: { rate: 0, balance: [] }, newDebt: [] }, s.debt);
-    s.covenants = Array.isArray(s.covenants) ? s.covenants.filter(c => c && SV.RATIO_INDEX[c.metric]) : [];
+    s.covenants = []; // bank limits on ratios are for larger companies
     s.customLines = Array.isArray(s.customLines) ? s.customLines.filter(c => c && c.id && c.place) : [];
     const sr = (s.valuation || {}).simpleRate;
     s.valuation = Object.assign({}, d.valuation, s.valuation);
@@ -143,8 +143,14 @@
     return s;
   }
 
+  const OLD_DEMO = ['Demo Industrial Co. (fictional)', 'شركة الصناعات التجريبية (بيانات وهمية)'];
   function load() {
-    try { const raw = localStorage.getItem(KEY); if (raw) return normalise(JSON.parse(raw)); } catch (e) { /* storage unavailable */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) {
+        const s = JSON.parse(raw);
+        // the first example was a large factory: replace a saved copy with the small workshop, keeping the old one aside
+        if (s && s.meta && OLD_DEMO.indexOf(s.meta.company) >= 0) { localStorage.setItem(KEY + ':old-example', raw); const d = demo(); save(d); return d; }
+        return normalise(s);
+      } } catch (e) { /* storage unavailable */ }
     return demo();
   }
   function save(state) { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch (e) { return false; } }

@@ -301,5 +301,74 @@
       (a.length > 1 ? '<polyline points="' + a.join(' ') + '" class="sp-a"/>' : '') + '<polyline points="' + b.join(' ') + '" class="sp-e"/></svg>';
   }
 
-  root.BudgetCharts = { stackedArea: stackedArea, divergingBars: divergingBars, hBars: hBars, groupedBars: groupedBars, cashRiver: cashRiver, spark: spark };
+  /** One value through the years, filled below. Past years grey, forecast in color; the chosen year has a marker. o: {split, focus, color, past, fmt, names, pick} */
+  function trendArea(host, labels, values, o) {
+    var f = frame(host, 170, { l: 46, r: 14, t: 12, b: 26 }), n = labels.length, s = Math.max(1, o.split);
+    var ticks = niceTicks(Math.min.apply(null, values.concat(0)), Math.max.apply(null, values.concat(1)), 3), lo = ticks[0], hi = ticks[ticks.length - 1];
+    var y = function (v) { return f.y1 - (v - lo) / (hi - lo) * (f.y1 - f.y0); };
+    var x = function (i) { return n === 1 ? (f.x0 + f.x1) / 2 : f.x0 + 14 + i / (n - 1) * (f.x1 - f.x0 - 28); };
+    yAxis(f, ticks, y); xLabels(f, labels, x);
+    var part = function (a, b, color) {
+      if (b <= a) return;
+      var up = []; for (var i = a; i <= b; i++) up.push(x(i) + ',' + y(values[i]));
+      el('polygon', { points: up.concat([x(b) + ',' + y(Math.max(0, lo)), x(a) + ',' + y(Math.max(0, lo))]).join(' '), fill: color, 'fill-opacity': 0.16 }, f.svg);
+      el('polyline', { points: up.join(' '), fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, f.svg);
+    };
+    part(0, Math.min(n, s) - 1, o.past); part(s - 1, n - 1, o.color);
+    values.forEach(function (v, i) {
+      var on = i === o.focus, col = i < s ? o.past : o.color;
+      el('circle', { cx: x(i), cy: y(v), r: on ? 6 : 3.5, fill: on ? col : 'var(--surface)', stroke: on ? 'var(--surface)' : col, 'stroke-width': 2 }, f.svg);
+    });
+    yearHits(host, f, labels, x, function (i) { return [y(values[i]), '<div class="tip-row"><i style="background:' + (i < s ? o.past : o.color) + '"></i>' + (i < s ? o.names[0] : o.names[1]) + '<b>' + o.fmt(values[i]) + '</b></div>']; }, o.pick);
+    var lg = document.createElement('div'); lg.className = 'legend';
+    lg.innerHTML = '<span><i style="background:' + o.past + '"></i>' + o.names[0] + '</span><span><i style="background:' + o.color + '"></i>' + o.names[1] + '</span>';
+    host.appendChild(lg);
+  }
+  /** Invisible column per year: hover shows the figure, a click chooses the year. */
+  function yearHits(host, f, labels, x, info, pick) {
+    var tip = tooltip(host), w = (f.x1 - f.x0) / labels.length;
+    labels.forEach(function (l, i) {
+      var r = el('rect', { x: x(i) - w / 2, y: 0, width: w, height: f.h, fill: 'transparent', style: pick ? 'cursor:pointer' : '' }, f.svg);
+      r.addEventListener('pointermove', function () { var a = info(i); tip.show('<div class="tip-h">' + l + '</div>' + a[1], x(i), a[0]); });
+      r.addEventListener('pointerleave', tip.hide);
+      if (pick) r.addEventListener('click', function () { pick(i); });
+    });
+  }
+  /** Small bars, one per year; the chosen year is solid, the others pale. */
+  function miniBars(host, labels, values, o) {
+    var f = frame(host, 96, { l: 2, r: 2, t: 8, b: 20 }), n = labels.length, vals = values.map(function (v) { return isFinite(v) ? v : 0; });
+    f.svg.setAttribute('width', host.clientWidth); f.svg.setAttribute('viewBox', '0 0 ' + host.clientWidth + ' 96'); f.x1 = host.clientWidth - 2; f.w = host.clientWidth;
+    var hi = Math.max.apply(null, vals.concat(0)), lo = Math.min.apply(null, vals.concat(0)), sp = hi - lo || 1, slot = (f.x1 - f.x0) / n, bw = Math.min(26, slot * 0.6);
+    var y = function (v) { return f.y1 - (v - lo) / sp * (f.y1 - f.y0); }, x = function (i) { return f.x0 + slot * (i + 0.5); };
+    vals.forEach(function (v, i) {
+      var h = Math.max(1.5, Math.abs(y(v) - y(0)));
+      el('rect', { x: x(i) - bw / 2, y: v >= 0 ? y(0) - h : y(0), width: bw, height: h, rx: Math.min(4, bw / 3, h / 2), fill: v < 0 ? o.neg : o.color, 'fill-opacity': i === o.focus ? 1 : 0.32 }, f.svg);
+      if (i === o.focus || (n * 30 < f.w && n < 7)) { var t = el('text', { x: Math.max(14, Math.min(f.w - 14, x(i))), y: 92, 'text-anchor': 'middle', class: 'tick' }, f.svg); t.textContent = labels[i]; }
+    });
+    yearHits(host, f, labels, x, function (i) { return [Math.min(y(vals[i]), 60), '<div class="tip-row"><b>' + o.fmt(values[i]) + '</b></div>']; }, o.pick);
+  }
+  /** Ring with the total in the middle and a list of shares beside it. items: [{name, value}], largest first. */
+  function ring(host, items, o) {
+    host.innerHTML = '';
+    var list = items.slice(0, 5), rest = items.slice(5), sum = items.reduce(function (a, x) { return a + x.value; }, 0);
+    if (rest.length) list.push({ name: o.words.others(rest.length), value: rest.reduce(function (a, x) { return a + x.value; }, 0) });
+    if (!(sum > 0)) return;
+    var svg = el('svg', { viewBox: '0 0 160 160', class: 'ring-s', role: 'img', 'aria-label': o.words.total + ' ' + o.total }, null), R = 62, len = 2 * Math.PI * R, at = 0;
+    host.appendChild(svg);
+    list.forEach(function (x, i) {
+      var p = x.value / sum * len, gap = list.length > 1 ? Math.min(2, p / 3) : 0;
+      el('circle', { cx: 80, cy: 80, r: R, fill: 'none', stroke: o.colors[i % o.colors.length], 'stroke-width': 26, 'stroke-dasharray': Math.max(0.5, p - gap) + ' ' + len, 'stroke-dashoffset': -at, transform: 'rotate(-90 80 80)' }, svg);
+      at += p;
+    });
+    var a = el('text', { x: 80, y: 74, 'text-anchor': 'middle', class: 'ring-t' }, svg), b = el('text', { x: 80, y: 93, 'text-anchor': 'middle', class: 'ring-v' }, svg);
+    a.textContent = o.words.total; b.textContent = o.total;
+    var ul = document.createElement('ul'); host.appendChild(ul);
+    list.forEach(function (x, i) {
+      var li = document.createElement('li'), m = document.createElement('i'), s = document.createElement('span'), v = document.createElement('b'), pc = x.value / sum * 100;
+      m.style.background = o.colors[i % o.colors.length]; s.textContent = x.name; v.textContent = pc > 0 && pc < 1 ? '<1%' : Math.round(pc) + '%'; li.title = o.fmt(x.value);
+      li.appendChild(m); li.appendChild(s); li.appendChild(v); ul.appendChild(li);
+    });
+  }
+
+  root.BudgetCharts = { trendArea: trendArea, miniBars: miniBars, ring: ring, stackedArea: stackedArea, divergingBars: divergingBars, hBars: hBars, groupedBars: groupedBars, cashRiver: cashRiver, spark: spark };
 })(typeof self !== 'undefined' ? self : this);

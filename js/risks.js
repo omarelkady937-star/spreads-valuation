@@ -1,5 +1,5 @@
 /* Risk identifier. Finds the company's risks automatically from three sources:
-   1. its numbers (cash shortfall, leverage, interest cover, covenants, liquidity, working capital, margins, losses,
+   1. its numbers (cash shortfall, leverage, interest cover, liquidity, working capital, margins, losses,
       growth vs history, capex, valuation),
    2. its industry (typical risks of that kind of business, scored using the numbers where possible),
    3. its size (micro / small, from revenue or set by the user).
@@ -166,14 +166,14 @@
       add('n-gap', 'liquidity', L('Cash shortfall in the plan', 'عجز نقدي في الخطة'),
         L('The plan runs short of cash: financing needed peaks at ' + num(peak) + ' in ' + yr + ' (' + pct(share) + ' of last year’s revenue).', 'تعاني الخطة من عجز نقدي: يبلغ التمويل المطلوب ذروته عند ' + num(peak) + ' في ' + yr + ' (' + pct(share) + ' من إيرادات السنة الأخيرة).'),
         4, share > 0.2 ? 5 : share > 0.1 ? 4 : 3,
-        L('Phase or delay capex; cut dividends until the plan is self-funding.', 'تقسيط أو تأجيل الاستثمارات الرأسمالية؛ وخفض التوزيعات حتى تصبح الخطة ممولة ذاتيًا.'));
+        L('Delay big purchases; take out less money until the plan pays for itself.', 'أجّل المشتريات الكبيرة؛ وقلل مسحوباتك حتى تموّل الخطة نفسها.'));
     }
     // 2. leverage and interest rates
     const nde = max(P.map(i => R.netDebtEbitda[i]));
     const debt = max(P.map(i => V.debtCurrent[i] + V.debtNonCurrent[i] + V.fundingGap[i]));
     if (fin(nde) && nde > 2) add('n-leverage', 'financial', L('High debt compared with earnings', 'ارتفاع الدين مقارنة بالأرباح'),
-      L('Net debt reaches ' + nde.toFixed(1) + 'x EBITDA in the forecast.', 'يصل صافي الدين إلى ' + nde.toFixed(1) + ' ضعف EBITDA في التوقعات.'), nde > 4 ? 5 : nde > 3 ? 4 : 3, nde > 4 ? 5 : 4,
-      L('Borrow less: fund part of growth with equity or retained profit.', 'الاقتراض أقل: تمويل جزء من النمو بحقوق الملكية أو الأرباح المحتجزة.'));
+      L('Net debt reaches ' + nde.toFixed(1) + ' years of cash profit in the forecast.', 'يصل صافي الدين إلى ' + nde.toFixed(1) + ' سنة من الربح النقدي في التوقعات.'), nde > 4 ? 5 : nde > 3 ? 4 : 3, nde > 4 ? 5 : 4,
+      L('Borrow less: pay for part of the growth from profit.', 'الاقتراض أقل: تمويل جزء من النمو من الأرباح.'));
     const intCost = max(P.map(i => -V.interest[i]));
     if (debt > 0.5 && intCost > 0.5) {
       const ebitda = V.ebit[H] - V.depOpex[H] - V.otherAmort[H];
@@ -186,17 +186,12 @@
     // 3. interest cover
     const ic = min(P.map(i => R.icEbitda[i]));
     if (fin(ic) && ic < 3 && intCost > 0.5) add('n-cover', 'financial', L('Thin interest cover', 'ضعف تغطية الفوائد'),
-      L('EBITDA covers interest only ' + ic.toFixed(1) + ' times in the weakest forecast year.', 'يغطي EBITDA الفوائد ' + ic.toFixed(1) + ' مرة فقط في أضعف سنة متوقعة.'), ic < 1.5 ? 5 : 4, 4,
+      L('Cash profit covers loan interest only ' + ic.toFixed(1) + ' times in the weakest forecast year.', 'يغطي الربح النقدي الفوائد ' + ic.toFixed(1) + ' مرة فقط في أضعف سنة متوقعة.'), ic < 1.5 ? 5 : 4, 4,
       L('Do not add new debt until cover is above 3x.', 'عدم الاقتراض مجددًا حتى تتجاوز التغطية 3 مرات.'));
-    // 4. covenants
-    const failed = res.covenants.filter(c => P.some(i => c.results[i] === false));
-    if (failed.length) add('n-covenant', 'financial', L('Loan covenant breach', 'مخالفة شروط القروض'),
-      L('These loan conditions fail in at least one forecast year: ', 'لا تتحقق شروط القروض التالية في سنة متوقعة واحدة على الأقل: ') + failed.map(c => (root.SVI18n ? root.SVI18n.t(c.label) : c.label)).join(', ') + '.', 5, 4,
-      L('Change the plan (less debt, lower dividends) so the tests pass.', 'تعديل الخطة (دين أقل، توزيعات أقل) حتى تتحقق الشروط.'));
     // 5. liquidity
     const cr = min(P.map(i => R.current[i]));
     if (fin(cr) && cr < 1.2) add('n-liquidity', 'liquidity', L('Short-term obligations not well covered', 'ضعف تغطية الالتزامات قصيرة الأجل'),
-      L('The current ratio falls to ' + cr.toFixed(2) + 'x.', 'تنخفض نسبة التداول إلى ' + cr.toFixed(2) + ' مرة.'), cr < 1 ? 4 : 3, cr < 1 ? 4 : 3,
+      L('Cash, stock and unpaid invoices fall to ' + cr.toFixed(2) + ' times the bills due within a year.', 'ينخفض النقد والمخزون والفواتير غير المحصلة إلى ' + cr.toFixed(2) + ' مرة من المستحقات خلال سنة.'), cr < 1 ? 4 : 3, cr < 1 ? 4 : 3,
       L('Fund long-term assets with long-term money, not short-term loans.', 'تمويل الأصول طويلة الأجل بأموال طويلة الأجل لا بقروض قصيرة الأجل.'));
     // 6. working capital
     const ar = max(P.map(i => R.arDays[i])), ar0 = R.arDays[H - 1];
@@ -210,7 +205,7 @@
     // 7. margins and losses
     const m0 = R.ebitdaPct[H - 1], mMin = min(P.map(i => R.ebitdaPct[i]));
     if (fin(m0) && fin(mMin) && (mMin < m0 - 0.03 || mMin < 0.08)) add('n-margin', 'market', L('Shrinking profit margins', 'تآكل هوامش الربح'),
-      L('The EBITDA margin falls to ' + pct(mMin) + ' (last actual ' + pct(m0) + ').', 'ينخفض هامش EBITDA إلى ' + pct(mMin) + ' (آخر فعلي ' + pct(m0) + ').'), 3, mMin < 0.05 ? 5 : 4,
+      L('The cash profit margin falls to ' + pct(mMin) + ' (last actual ' + pct(m0) + ').', 'ينخفض هامش الربح النقدي إلى ' + pct(mMin) + ' (آخر فعلي ' + pct(m0) + ').'), 3, mMin < 0.05 ? 5 : 4,
       L('Drop or reprice low-margin products and customers.', 'إيقاف أو إعادة تسعير المنتجات والعملاء منخفضي الهامش.'));
     const loss = P.filter(i => V.npaui[i] < -0.5);
     if (loss.length) add('n-loss', 'strategic', L('Forecast losses', 'خسائر متوقعة'),
@@ -224,13 +219,13 @@
       L('Base the plan on signed orders and capacity; show a lower-growth case.', 'بناء الخطة على طلبيات موقعة وطاقة فعلية؛ وعرض سيناريو بنمو أقل.'));
     // 9. heavy capex
     const capexShare = max(P.map(i => -(cf.capex[i] + cf.chgIntang[i]) / (V.sales[i] || 1)));
-    if (fin(capexShare) && capexShare > 0.15) add('n-capex', 'operational', L('Large investment projects', 'مشروعات استثمارية كبيرة'),
-      L('Capex reaches ' + pct(capexShare) + ' of revenue in one year; delays or overruns would hurt cash.', 'تصل الاستثمارات الرأسمالية إلى ' + pct(capexShare) + ' من الإيرادات في سنة واحدة؛ والتأخير أو تجاوز التكلفة يضر بالسيولة.'), 3, 4,
+    if (fin(capexShare) && capexShare > 0.15) add('n-capex', 'operational', L('Big purchases', 'مشتريات كبيرة'),
+      L('Equipment and other big purchases reach ' + pct(capexShare) + ' of revenue in one year; delays or overruns would hurt cash.', 'تصل المشتريات الكبيرة إلى ' + pct(capexShare) + ' من الإيرادات في سنة واحدة؛ والتأخير أو تجاوز التكلفة يضر بالسيولة.'), 3, 4,
       L('Phase the project; approve each phase on results.', 'تنفيذ المشروع على مراحل؛ واعتماد كل مرحلة بناءً على النتائج.'));
     // 10. valuation
     if (fin(d.tvShare) && d.tvShare > 0.75) add('n-valuation', 'strategic', L('Value depends on the distant future', 'القيمة تعتمد على المستقبل البعيد'),
-      L('The terminal value is ' + pct(d.tvShare) + ' of the enterprise value.', 'تمثل القيمة النهائية ' + pct(d.tvShare) + ' من قيمة المنشأة.'), 3, 3,
-      L('Do not decide on the valuation alone; check the sensitivity grid.', 'عدم الاعتماد على التقييم وحده؛ ومراجعة جدول الحساسية.'));
+      L(pct(d.tvShare) + ' of the value comes from the years after the forecast.', 'يأتي ' + pct(d.tvShare) + ' من القيمة من السنوات التالية للتوقعات.'), 3, 3,
+      L('Do not decide on the valuation alone; check the “if things turn out differently” table.', 'عدم الاعتماد على التقييم وحده؛ ومراجعة جدول «إذا تغيرت الظروف».'));
     void at;
     return out;
   }

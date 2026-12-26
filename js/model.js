@@ -516,21 +516,21 @@
     ['Growth', [
       ['salesGrowth', 'Revenue growth', 'pct'], ['ebitdaGrowth', 'EBITDA growth', 'pct'], ['niGrowth', 'Net profit growth', 'pct']]],
     ['Profitability', [
-      ['gpm', 'Gross margin', 'pct'], ['ebitdaPct', 'EBITDA margin', 'pct'], ['opm', 'Operating (EBIT) margin', 'pct'], ['npatPct', 'Net margin', 'pct']]],
-    ['Efficiency', [
-      ['arDays', 'Receivable days', 'days'], ['invDays', 'Inventory days', 'days'], ['apDays', 'Payable days', 'days'],
-      ['ccc', 'Cash conversion cycle (days)', 'days'], ['assetUtil', 'Asset turnover', 'x']]],
-    ['Liquidity', [
-      ['current', 'Current ratio', 'x'], ['quick', 'Quick ratio', 'x'], ['nwc', 'Net working capital', 'num']]],
-    ['Leverage', [
-      ['debtEquity', 'Debt / equity', 'x'], ['netDebtEbitda', 'Net debt / EBITDA', 'x'], ['icEbitda', 'Interest cover (EBITDA / interest)', 'x']]],
+      ['gpm', 'Gross margin', 'pct'], ['ebitdaPct', 'EBITDA margin', 'pct'], ['opm', 'Operating margin', 'pct'], ['npatPct', 'Net margin', 'pct']]],
+    ['How fast cash moves', [
+      ['arDays', 'Days customers take to pay', 'days'], ['invDays', 'Days stock is held', 'days'], ['apDays', 'Days you take to pay suppliers', 'days'],
+      ['ccc', 'Days your cash is tied up', 'days'], ['assetUtil', 'Asset turnover', 'x']]],
+    ['Paying the bills', [
+      ['current', 'Cover for bills due within a year', 'x'], ['quick', 'Quick ratio', 'x'], ['nwc', 'Net working capital', 'num']]],
+    ['Loans', [
+      ['debtEquity', 'Loans for each 1 of your own money', 'x'], ['netDebtEbitda', 'Net debt / EBITDA', 'x'], ['icEbitda', 'Times cash profit covers loan interest', 'x']]],
     ['Returns', [
-      ['roe', 'Return on equity', 'pct'], ['roa', 'Return on assets', 'pct'], ['roce', 'Return on capital employed', 'pct'], ['eps', 'Earnings per share', 'num2']]]
+      ['roe', 'Profit on your own money', 'pct'], ['roa', 'Return on assets', 'pct'], ['roce', 'Return on capital employed', 'pct'], ['eps', 'Earnings per share', 'num2']]]
   ];
   const RATIO_INDEX = {}; RATIO_GROUPS.forEach(g => g[1].forEach(r => { RATIO_INDEX[r[0]] = { label: r[1], fmt: r[2], group: g[0] }; }));
 
-  // The KPIs shown: earnings per share and similar measures matter for listed companies, not for micro and small ones.
-  const KPI_SKIP = { ebitdaGrowth: 1, assetUtil: 1, roce: 1, eps: 1 };
+  // The KPIs shown: earnings per share, EBITDA multiples and similar measures matter for larger companies, not for micro and small ones.
+  const KPI_SKIP = { ebitdaGrowth: 1, ebitdaPct: 1, assetUtil: 1, quick: 1, nwc: 1, netDebtEbitda: 1, roa: 1, roce: 1, eps: 1 };
   const KPI_GROUPS = RATIO_GROUPS.map(g => [g[0], g[1].filter(r => !KPI_SKIP[r[0]])]);
 
   /** Borrowings counted as debt: loans, leases, revolver, and any financing still needed. */

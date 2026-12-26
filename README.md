@@ -19,21 +19,21 @@ The website opens on a home page; **Open the app** goes to the model. The deskto
 
 - **Menu.** At the side on a computer, across the top on a phone: enter your numbers (5 steps), see the results, improve.
 - **Ask or do anything (Ctrl K).** Type a page name ("cash flow", "growth plan"), an action ("PDF", "export") or a year ("2029") to jump there, or type a question to send it to Claude.
-- **Year strip.** Drag across the years (or use the arrow keys) to choose the focus year. The summary answers and the figures above the input steps follow it.
-- **Where the money goes.** On Summary, the chosen year's sales flow through costs, tax, interest, equipment and stock to the cash left.
+- **Year strip.** Drag across the years (or use the arrow keys) to choose the focus year. The figures above the input steps follow it.
+- **Where the money goes.** On the dashboard’s Cash flow tab, the chosen year's sales flow through costs, tax, interest, equipment and stock to the cash left.
 
 The menu walks you through five steps, and each page explains what to do. A **Next** button leads to the following step. Ticks (✓) and warnings (!) in the menu show which steps are complete and which need attention.
 
 | Page | What it does |
 |---|---|
-| Summary | The four answers, the next growth step, charts and a short written summary. An empty model shows where to start instead. |
+| Dashboard | Tabs for an overview, trends, profit and loss, balance sheet and cash flow. The overview compares a year with the year before or the last past year: revenue, costs, what they are made of, profits and margins, cash, value, risks and the next growth step. |
 | 1 · Past results | Years, currency and units, then the last years' income statement and balance sheet. Unused lines are hidden; tick **Show all lines** to see them, and **✕** removes an item. |
 | 2 · Forecast | One number per question for every year, or a different number each year. |
 | 3 · Products (optional) | Sales built up as quantity × price per product. |
 | 4 · Equipment | Machines, vehicles, furniture and buildings to buy. |
 | 5 · Loans & cash | Existing and new loans, the bank overdraft, and any year that runs short of cash. |
 | Financial statements | Income statement, balance sheet and cash flow for every year. |
-| Key ratios | 18 ratios, each with a short explanation. |
+| Key ratios | 13 ratios, each with a short explanation. |
 | Business value | Future cash turned into today's value with one required return, and how the value changes with other assumptions. |
 | Risks | Risks found from the numbers, industry and size, grouped by type, each with how to avoid it. |
 | Growth plan | See below. |

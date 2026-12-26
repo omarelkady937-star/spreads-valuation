@@ -127,15 +127,15 @@
     const V = res.V, H = res.H, N = res.N;
     const histBad = histIdx().some(i => Math.abs(V.check[i]) > 0.5);
     const gap = projIdx().some(i => V.fundingGap[i] > 0.5);
-    const covFail = res.covenants.some(c => projIdx().some(i => c.results[i] === false));
+
     const assumeEmpty = !Object.keys(state.assume || {}).length;
     const openRisks = SVRisks.all(state, res).filter(r => !r.off && (r.level.k === 'crit' || r.level.k === 'high') && !r.handled).length;
-    const st = { risks: openRisks ? ['warn', String(openRisks)] : ['', ''], spread: histBad ? ['bad', '!'] : ['ok', '✓'], assume: assumeEmpty ? ['warn', '•'] : ['ok', '✓'], debt: gap ? ['warn', '!'] : ['ok', '✓'], ratios: covFail ? ['bad', '!'] : ['', ''] };
+    const st = { risks: openRisks ? ['warn', String(openRisks)] : ['', ''], spread: histBad ? ['bad', '!'] : ['ok', '✓'], assume: assumeEmpty ? ['warn', '•'] : ['ok', '✓'], debt: gap ? ['warn', '!'] : ['ok', '✓'] };
     if (!V.sales.some(v => v > 0)) { ['spread', 'assume', 'debt', 'risks'].forEach(k => { st[k] = ['', '']; }); } // nothing typed yet
     document.querySelectorAll('[data-status]').forEach(el => {
       const s = st[el.dataset.status] || ['', ''];
       el.className = 'st ' + s[0]; el.textContent = s[1];
-      el.title = { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', ratios: covFail ? 'A covenant fails' : '', risks: openRisks ? L(openRisks + ' high or critical risks without a plan', 'مخاطر مرتفعة أو حرجة بلا خطة: ' + openRisks) : '' }[el.dataset.status] || '';
+      el.title = { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', risks: openRisks ? L(openRisks + ' high or critical risks without a plan', 'مخاطر مرتفعة أو حرجة بلا خطة: ' + openRisks) : '' }[el.dataset.status] || '';
     });
     void N;
   }
@@ -193,10 +193,53 @@
     });
   })();
 
-  // ------------------------------------------------------------ SUMMARY PAGE: the owner's four questions, then the charts
+  // ------------------------------------------------------------ DASHBOARD
+  // Tabs along the top; the overview compares one year with another: two trend cards, two breakdown rings, then small figures with bars.
+  let dashTab = 'overview', dashVs = 'prev';
+  try { dashTab = localStorage.getItem('sv:dashTab') || 'overview'; dashVs = localStorage.getItem('sv:dashVs') || 'prev'; } catch (e) { /* ignore */ }
+  const DASH_TABS = [['overview', L('Overview', 'نظرة عامة')], ['trends', L('Trends', 'الاتجاهات')], ['is', L('Profit & loss', 'الأرباح والخسائر')], ['bs', L('Balance sheet', 'الميزانية')], ['cf', L('Cash flow', 'التدفق النقدي')]];
+  const callout = (kind, icon, html) => '<div class="callout ' + kind + '"><b class="i">' + icon + '</b><div>' + html + '</div></div>';
+  const cmpIdx = i => { const k = dashVs === 'last' ? res.H - 1 : i - 1; return k >= 0 && k !== i ? k : -1; };
+  /** Every income and cost line of one year. Income less costs is always the net profit. */
+  function moneyParts(i) {
+    const skip = { commonDiv: 1, otherAdj: 1 }, inn = [], out = [], sg = res.schedules.sg, k = i - res.H;
+    lines().forEach(l => {
+      if (l.st !== 'is' || l.kind === 'calc' || skip[l.key]) return;
+      const v = res.V[l.key][i];
+      if (Math.abs(v) < 0.5) return;
+      if (l.key === 'sales' && k >= 0 && sg.any && sg.sales[k] > 0) {
+        sg.list.forEach(s => { if (s.sales[k] > 0.5) inn.push({ name: s.name || L('Product', 'منتج'), value: s.sales[k] }); });
+        const rest = v - inn.reduce((a, x) => a + x.value, 0);
+        if (Math.abs(rest) > 0.5) { inn.length = 0; inn.push({ name: t(l.label), value: v }); } // never show parts that do not add up
+        return;
+      }
+      (v > 0 ? inn : out).push({ name: t(l.label), value: Math.abs(v) });
+    });
+    const by = (a, b) => b.value - a.value;
+    return { inn: inn.sort(by), out: out.sort(by) };
+  }
+  const costsAt = i => moneyParts(i).out.reduce((a, x) => a + x.value, 0);
+  /** Change against the comparison year. good: which direction is good news (1 up, -1 down). Margins change in points. */
+  function delta(now, was, good, pts) {
+    if (!isFinite(now) || !isFinite(was) || (!pts && was <= 0)) return '';
+    const d = pts ? (now - was) * 100 : (now / was - 1) * 100;
+    if (Math.abs(d) < 0.05) return '<span class="dl-c">' + L('no change', 'بدون تغير') + '</span>';
+    const kind = d * good > 0 ? 'good' : good < 0 ? '' : 'bad', n = Math.abs(d) >= 10 ? Math.abs(d).toFixed(0) : Math.abs(d).toFixed(1);
+    return '<span class="dl-c ' + kind + '"><span aria-hidden="true">' + (d > 0 ? '↑' : '↓') + '</span><span class="sr">' + (d > 0 ? L('up', 'زيادة') : L('down', 'انخفاض')) + ' </span>' + n + (pts ? L(' points', ' نقطة') : '%') + '</span>';
+  }
+  function dashHeader() {
+    return '<div class="dash-h"><h1>' + TITLES.dashboard + '</h1><div class="dash-bar"><div class="dash-tabs" role="tablist">' +
+      DASH_TABS.map(x => '<button role="tab" data-dtab="' + x[0] + '" aria-selected="' + (dashTab === x[0]) + '">' + x[1] + '</button>').join('') + '</div><div class="dash-act">' +
+      '<button class="small" data-tab="spread">' + L('Update past results', 'تحديث النتائج السابقة') + '</button><button class="small" data-cmd="pdf">' + L('Download & print', 'تنزيل وطباعة') + '</button></div></div></div>';
+  }
+  function dashPick() {
+    const f = focusIdx(), opt = (v, txt, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + txt + '</option>';
+    return '<div class="dash-pick"><select data-dash="year" aria-label="' + L('Year to show', 'السنة المعروضة') + '">' +
+      res.years.map((y, i) => opt(i, y + (i < res.H ? L(' · past', ' · سابقة') : L(' · forecast', ' · متوقعة')), i === f)).join('') + '</select><span>' + L('compared with', 'مقارنة بـ') + '</span><select data-dash="vs" aria-label="' + L('Compare with', 'المقارنة مع') + '">' +
+      opt('prev', L('the year before', 'السنة السابقة لها'), dashVs !== 'last') + opt('last', L('last past year (' + res.years[res.H - 1] + ')', 'آخر سنة فعلية (' + res.years[res.H - 1] + ')'), dashVs === 'last') + '</select></div>';
+  }
   function tabDashboard() {
-    const V = res.V, d = res.dcf, i = focusIdx(), y = res.years[i];
-    const co = (kind, icon, html) => '<div class="callout ' + kind + '"><b class="i">' + icon + '</b><div>' + html + '</div></div>';
+    const V = res.V;
     if (!V.sales.some(v => v > 0)) {
       const st = (n, page, title, text) => '<button class="start-s" data-tab="' + page + '"><b>' + n + '</b><span><strong>' + title + '</strong><small>' + text + '</small></span></button>';
       return card(L('Start here', 'ابدأ من هنا'), '<div class="start">' +
@@ -205,39 +248,57 @@
         st(3, 'grow', L('See how to grow', 'اعرف كيف تنمو'), L('Ideas tested on your own numbers.', 'أفكار مجرّبة على أرقامك.')) + '</div>',
         '<button class="small" data-cmd="demo">' + L('Look at an example first', 'شاهد مثالًا أولًا') + '</button>');
     }
-    const profit = V.npaui[i], m = res.ratios.npatPct[i], eq = d.bridge.equity;
+    if (dashTab === 'trends') return dashTrends();
+    if (dashTab === 'is' || dashTab === 'bs') { stmt = dashTab; return tabStatements(true); }
+    if (dashTab === 'cf') { stmt = 'cf'; return dashPick() + dashRiver() + tabStatements(true); }
+    return dashOverview();
+  }
+  function dashRiver() {
+    const y = res.years[focusIdx()];
+    return card(L('Where the money goes · ' + y, 'أين تذهب الأموال · ' + y), '<div class="chart river-wrap" id="chRiver"></div>', '', L('Follow the year’s sales through the costs to the cash that is left.', 'تتبع مبيعات السنة عبر التكاليف حتى النقد المتبقي.'));
+  }
+  function dashTrends() {
+    return '<div class="grid-2">' +
+      card(L('Sales and profit', 'المبيعات والربح'), '<div class="chart" id="chRev"></div>', '<div class="legend" id="lgRev"></div>', L('Lighter bars are past years, the rest are your forecast.', 'الأعمدة الفاتحة سنوات سابقة والباقي توقعاتك.')) +
+      card(L('Cash at the end of each year', 'النقد في نهاية كل سنة'), '<div class="chart" id="chCash"></div>', '', L('Below the line means the plan is short of cash that year.', 'أسفل الخط يعني أن الخطة تعاني عجزًا نقديًا في تلك السنة.')) +
+      card(L('What is left from every 100 of sales', 'المتبقي من كل 100 مبيعات'), '<div class="chart" id="chMar"></div>', '<div class="legend" id="lgMar"></div>', L('After the direct cost of what you sell, and after every cost and tax.', 'بعد التكلفة المباشرة لما تبيعه، وبعد كل التكاليف والضريبة.')) +
+      card(L('Loans still owed', 'القروض المتبقية'), '<div class="chart" id="chDebt"></div>', '', L('What the business owes to banks and other lenders at the end of each year.', 'ما على الشركة للبنوك والمقرضين في نهاية كل سنة.')) + '</div>';
+  }
+  function dashOverview() {
+    const V = res.V, d = res.dcf, i = focusIdx(), y = res.years[i], c = cmpIdx(i), R = res.ratios, at = a => (c < 0 ? NaN : a[c]);
+    const big = (title, value, dl, id) => '<section class="card dc"><h2>' + title + '</h2><div class="dc-v"><b' + (value < 0 ? ' class="bad"' : '') + '>' + amt(value) + '</b>' + dl + '</div><div class="chart" id="' + id + '"></div></section>';
+    const small = (title, value, dl, id, bad) => '<section class="card dc"><h2>' + title + '</h2><div class="dc-v"><b' + (bad ? ' class="bad"' : '') + '>' + value + '</b>' + dl + '</div><div class="chart" id="' + id + '"></div></section>';
+    const ring = (title, id, foot) => '<section class="card dc"><h2>' + title + '</h2><div class="ring" id="' + id + '"></div>' + (foot || '') + '</section>';
+    const eq = d.bridge.equity, opm = V.ebit.map((v, k) => v / V.sales[k]);
     const gaps = projIdx().filter(k => V.fundingGap[k] > 0.5), worst = gaps.length ? gaps.reduce((a, k) => (V.fundingGap[k] > V.fundingGap[a] ? k : a)) : -1;
-    const risks = SVRisks.all(state, res).filter(r => !r.off && (r.level.k === 'crit' || r.level.k === 'high')), open = risks.filter(r => !r.handled);
-    const q = (kind, ask, answer, why, page, link) => '<article class="ask ' + kind + '"><h2>' + ask + '</h2><div class="ask-a">' + answer + '</div><p>' + why + '</p><button class="link" data-tab="' + page + '">' + link + ' <span class="arr" aria-hidden="true">→</span></button></article>';
-    const asks = '<div class="asks">' +
-      q(profit > 0 ? 'good' : 'bad', L('Is the business making a profit?', 'هل تحقق الشركة ربحًا؟'), profit > 0 ? L('Yes, ' + amt(profit), 'نعم، ' + amt(profit)) : L('No, a loss of ' + amt(-profit), 'لا، خسارة ' + amt(-profit)),
-        profit > 0 ? L('In ' + y + ', about ' + (m * 100).toFixed(0) + ' of every 100 in sales is left after costs and tax.', 'في ' + y + ' يتبقى نحو ' + (m * 100).toFixed(0) + ' من كل 100 مبيعات بعد التكاليف والضريبة.') : L('In ' + y + ' costs are higher than sales.', 'في ' + y + ' التكاليف أعلى من المبيعات.'), 'statements', L('See the statements', 'عرض القوائم المالية')) +
-      q(gaps.length ? 'bad' : 'good', L('Will there be enough cash?', 'هل سيكفي النقد؟'), gaps.length ? L('No, ' + amt(V.fundingGap[worst]) + ' short', 'لا، ينقص ' + amt(V.fundingGap[worst])) : L('Yes, in every year', 'نعم، في كل السنوات'),
-        gaps.length ? L('The largest shortfall is in ' + res.years[worst] + '. Add a loan, spend less or collect faster.', 'أكبر عجز في ' + res.years[worst] + '. أضف قرضًا أو قلل الإنفاق أو حصّل أسرع.') : L('The plan pays for itself. Cash at the end of ' + res.years[res.N - 1] + ' is about ' + amt(cashAt(res.N - 1)) + '.', 'الخطة تموّل نفسها. يبلغ النقد في نهاية ' + res.years[res.N - 1] + ' نحو ' + amt(cashAt(res.N - 1)) + '.'), 'debt', L('See loans and cash', 'عرض القروض والنقد')) +
-      q(eq > 0 ? 'info' : 'bad', L('What is the business worth?', 'كم تساوي الشركة؟'), isFinite(eq) ? amt(eq) : L('Not clear yet', 'غير محددة بعد'),
-        isFinite(eq) ? L('Based on the cash it is expected to earn, for someone who wants ' + pct1(d.wacc) + ' a year on their money.', 'بناءً على النقد المتوقع، لمن يريد عائد ' + pct1(d.wacc) + ' سنويًا على أمواله.') : L('The required return must be higher than the long-term growth rate.', 'يجب أن يكون العائد المطلوب أعلى من معدل النمو طويل الأجل.'), 'valuation', L('See how it is worked out', 'عرض طريقة الحساب')) +
-      q(open.length ? 'warn' : 'good', L('What could go wrong?', 'ما الذي قد يسوء؟'), risks.length ? L(risks.length + (risks.length > 1 ? ' serious risks' : ' serious risk'), 'مخاطر كبيرة: ' + risks.length) : L('No serious risks found', 'لا توجد مخاطر كبيرة'),
-        risks.length ? L('The first one: ', 'أولها: ') + esc(risks[0].title) + '.' : L('Keep checking as your numbers change.', 'تابع المراجعة كلما تغيرت أرقامك.'), 'risks', L('See how to avoid them', 'عرض كيفية تجنبها')) + '</div>';
+    const risks = SVRisks.all(state, res).filter(r => !r.off && (r.level.k === 'crit' || r.level.k === 'high'));
+    const costs = costsAt(i), net = cashAt(i) - V.fundingGap[i];
 
     // only what needs attention
     const checks = [];
     const badBS = allIdx().filter(k => Math.abs(V.check[k]) > 0.5).map(k => res.years[k]);
-    if (badBS.length) checks.push(co('bad', '✕', L('The balance sheet does not balance in ' + badBS.join(', ') + '. Go to <button class="link" data-tab="spread">Past results</button> and check the entries.', 'الميزانية غير متوازنة في ' + badBS.join('، ') + '. انتقل إلى <button class="link" data-tab="spread">النتائج السابقة</button> وراجع المدخلات.')));
+    if (badBS.length) checks.push(callout('bad', '✕', L('The balance sheet does not balance in ' + badBS.join(', ') + '. Go to <button class="link" data-tab="spread">Past results</button> and check the entries.', 'الميزانية غير متوازنة في ' + badBS.join('، ') + '. انتقل إلى <button class="link" data-tab="spread">النتائج السابقة</button> وراجع المدخلات.')));
     const badCF = projIdx().filter(k => Math.abs(res.cf.reconcile[k]) > 0.5).map(k => res.years[k]);
-    if (badCF.length) checks.push(co('bad', '✕', L('Cash flow does not reconcile in ' + badCF.join(', ') + '.', 'التدفق النقدي غير مطابق في ' + badCF.join('، ') + '.')));
-    res.covenants.forEach(c => { const fails = projIdx().filter(k => c.results[k] === false).map(k => res.years[k]); if (fails.length) checks.push(co('bad', '✕', esc(t(c.label)) + ' ' + (c.op === '<=' ? '≤' : '≥') + ' ' + fmtR(c.threshold, c.fmt) + L(' fails in ' + fails.join(', '), ' لا يتحقق في ' + fails.join('، ')))); });
+    if (badCF.length) checks.push(callout('bad', '✕', L('Cash flow does not reconcile in ' + badCF.join(', ') + '.', 'التدفق النقدي غير مطابق في ' + badCF.join('، ') + '.')));
+    if (gaps.length) checks.push(callout('bad', '!', L('The plan runs short of cash. The largest shortfall is ' + amt(V.fundingGap[worst]) + ' in ' + res.years[worst] + '. <button class="link" data-tab="debt">See loans and cash</button>', 'الخطة تعاني نقصًا في النقد. أكبر عجز هو ' + amt(V.fundingGap[worst]) + ' في ' + res.years[worst] + '. <button class="link" data-tab="debt">عرض القروض والنقد</button>')));
     const sz = SVRisks.sizeOf(state, res);
-    if (sz.tooBig) checks.push(co('info', 'i', L('Sales are above ' + cur() + ' ' + bigAmt(sz.limit) + ' a year. This app is made for micro and small companies, so it leaves out items that only larger companies use.', 'المبيعات أعلى من ' + cur() + ' ' + bigAmt(sz.limit) + ' سنويًا. هذا التطبيق مخصص للشركات متناهية الصغر والصغيرة، لذلك لا يعرض البنود التي تستخدمها الشركات الأكبر فقط.') +
+    if (sz.tooBig) checks.push(callout('info', 'i', L('Sales are above ' + cur() + ' ' + bigAmt(sz.limit) + ' a year. This app is made for micro and small companies, so it leaves out items that only larger companies use.', 'المبيعات أعلى من ' + cur() + ' ' + bigAmt(sz.limit) + ' سنويًا. هذا التطبيق مخصص للشركات متناهية الصغر والصغيرة، لذلك لا يعرض البنود التي تستخدمها الشركات الأكبر فقط.') +
       ' <button class="link" data-cmd="demo">' + L('Open the small-company example', 'فتح مثال الشركة الصغيرة') + '</button>'));
+
     const gr = SVGrow.ladder(state, res), nx = gr.steps[gr.next == null ? 4 : gr.next];
     const next = '<div class="next-step"><div><small>' + L('Growth step ' + (gr.next == null ? 5 : gr.next + 1) + ' of 5', 'خطوة النمو ' + (gr.next == null ? 5 : gr.next + 1) + ' من 5') + '</small><b>' + esc(nx.title) + '</b><p>' + esc(nx.todo) + '</p></div><button class="primary" data-tab="grow">' + L('Open the growth plan', 'فتح خطة النمو') + '</button></div>';
+    const go2 = (page, label) => '<button class="link" data-tab="' + page + '">' + label + ' <span class="arr" aria-hidden="true">→</span></button>';
+    const fact = (title, value, text, page, label) => '<section class="card dc"><h2>' + title + '</h2><div class="dc-v"><b>' + value + '</b></div><p>' + text + '</p>' + go2(page, label) + '</section>';
     const story = SVReport.story(state, res).map(p => '<p class="story">' + p + '</p>').join('');
-    return (checks.length ? '<div class="stack">' + checks.join('') + '</div>' : '') + asks + next +
-      '<div class="grid-2">' +
-      card(L('Sales and profit', 'المبيعات والربح'), '<div class="chart" id="chRev"></div>', '<div class="legend" id="lgRev"></div>', L('Lighter bars are past years, the rest are your forecast.', 'الأعمدة الفاتحة سنوات سابقة والباقي توقعاتك.')) +
-      card(L('Cash at the end of each year', 'النقد في نهاية كل سنة'), '<div class="chart" id="chCash"></div>', '', L('Below the line means the plan is short of cash that year.', 'أسفل الخط يعني أن الخطة تعاني عجزًا نقديًا في تلك السنة.')) + '</div>' +
-      card(L('Where the money goes · ' + y, 'أين تذهب الأموال · ' + y), '<div class="chart river-wrap" id="chRiver"></div>', '', L('Follow a year’s sales through the costs to the cash that is left. Pick another year at the top of the page.', 'تتبع مبيعات السنة عبر التكاليف حتى النقد المتبقي. اختر سنة أخرى من أعلى الصفحة.')) +
-      card(L('In short', 'باختصار'), '<div class="stack">' + story + '</div>', '<button class="small" data-cmd="pdf">Create PDF report</button>');
+    return dashPick() + (checks.length ? '<div class="stack">' + checks.join('') + '</div>' : '') +
+      '<div class="dash-2">' + big(L('Revenue', 'الإيرادات'), V.sales[i], delta(V.sales[i], at(V.sales), 1), 'dRev') + big(L('Expenses & costs', 'المصروفات والتكاليف'), costs, c < 0 ? '' : delta(costs, costsAt(c), -1), 'dCost') +
+      ring(L('Revenue breakdown', 'تفاصيل الإيرادات'), 'dRingIn', !state.useSegments ? '<p class="ring-f">' + go2('segments', L('Split sales by product', 'قسّم المبيعات حسب المنتج')) + '</p>' : '') + ring(L('Expenses & costs breakdown', 'تفاصيل المصروفات والتكاليف'), 'dRingOut') + '</div>' +
+      '<div class="dash-4">' + small(L('Operating profit', 'الربح التشغيلي'), amt(V.ebit[i]), delta(V.ebit[i], at(V.ebit), 1), 'dOp', V.ebit[i] < 0) + small(L('Operating margin', 'هامش الربح التشغيلي'), pct1(opm[i]), delta(opm[i], at(opm), 1, 1), 'dOpm', opm[i] < 0) +
+      small(L('Net profit', 'صافي الربح'), amt(V.npaui[i]), delta(V.npaui[i], at(V.npaui), 1), 'dNet', V.npaui[i] < 0) + small(L('Net profit margin', 'هامش صافي الربح'), pct1(R.npatPct[i]), delta(R.npatPct[i], at(R.npatPct), 1, 1), 'dNetm', R.npatPct[i] < 0) + '</div>' +
+      '<div class="dash-3">' + small(net < 0 ? L('Cash missing at the end of ' + y, 'النقد الناقص في نهاية ' + y) : L('Cash at the end of ' + y, 'النقد في نهاية ' + y), amt(Math.abs(net)), net < 0 || c < 0 ? '' : delta(net, cashAt(c) - V.fundingGap[c], 1), 'dCash', net < 0) +
+      fact(L('Business value today', 'قيمة الشركة اليوم'), isFinite(eq) ? amt(eq) : L('Not clear yet', 'غير محددة بعد'), isFinite(eq) ? L('After repaying loans, for someone who wants ' + pct1(d.wacc) + ' a year on their money.', 'بعد سداد القروض، لمن يريد عائد ' + pct1(d.wacc) + ' سنويًا على أمواله.') : L('The required return must be higher than the long-term growth rate.', 'يجب أن يكون العائد المطلوب أعلى من معدل النمو طويل الأجل.'), 'valuation', L('See how it is worked out', 'عرض طريقة الحساب')) +
+      fact(L('Serious risks', 'المخاطر الكبيرة'), String(risks.length), risks.length ? L('The first one: ', 'أولها: ') + esc(risks[0].title) + '.' : L('None found. Keep checking as your numbers change.', 'لا توجد. تابع المراجعة كلما تغيرت أرقامك.'), 'risks', L('See how to avoid them', 'عرض كيفية تجنبها')) + '</div>' +
+      next + card(L('In short', 'باختصار'), '<div class="stack">' + story + '</div>');
   }
   function riverData(i) {
     const V = res.V, cf = res.cf;
@@ -261,16 +322,30 @@
     return d;
   }
   function afterDashboard() {
-    const V = res.V, idx = allIdx();
-    if (!$('chRiver')) return; // empty model: only the "start here" steps
-    C.cashRiver($('chRiver'), riverData(focusIdx()), x => (Math.abs(x) >= 1e6 ? (x / 1e6).toFixed(1) + 'm' : Math.abs(x) >= 1e3 ? Math.round(x / 1e3) + 'k' : String(Math.round(x))));
-    const c1 = cssVar('--series-1'), c2 = cssVar('--series-2'), names = [L('Sales', 'المبيعات'), L('Profit after tax', 'الربح بعد الضريبة')];
-    $('lgRev').innerHTML = [[names[0], c1], [names[1], c2]].map(x => '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>').join('');
-    C.groupedBars($('chRev'), idx.map(i => String(res.years[i])), [
-      { name: names[0], values: idx.map(i => V.sales[i]), color: c1 },
-      { name: names[1], values: idx.map(i => V.npaui[i]), color: c2 }
-    ], fmtN, res.H);
-    C.divergingBars($('chCash'), idx.map(i => String(res.years[i])), idx.map(i => cashAt(i) - V.fundingGap[i]), fmtN, { pos: c1, neg: cssVar('--neg') });
+    const V = res.V, idx = allIdx(), lab = idx.map(i => String(res.years[i])), f = focusIdx();
+    const c1 = cssVar('--series-1'), c2 = cssVar('--series-2'), c3 = cssVar('--series-3'), neg = cssVar('--neg');
+    const pctF = v => (isFinite(v) ? (v * 100).toFixed(1) + '%' : 'n/a'), legend = (id, xs) => { $(id).innerHTML = xs.map(x => '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>').join(''); };
+    if ($('chRiver')) C.cashRiver($('chRiver'), riverData(f), x => (Math.abs(x) >= 1e6 ? (x / 1e6).toFixed(1) + 'm' : Math.abs(x) >= 1e3 ? Math.round(x / 1e3) + 'k' : String(Math.round(x))));
+    if ($('chRev')) {
+      const names = [L('Sales', 'المبيعات'), L('Profit after tax', 'الربح بعد الضريبة')], mar = [L('After direct costs', 'بعد التكلفة المباشرة'), L('After all costs and tax', 'بعد كل التكاليف والضريبة')];
+      legend('lgRev', [[names[0], c1], [names[1], c2]]); legend('lgMar', [[mar[0], c1], [mar[1], c2]]);
+      C.groupedBars($('chRev'), lab, [{ name: names[0], values: idx.map(i => V.sales[i]), color: c1 }, { name: names[1], values: idx.map(i => V.npaui[i]), color: c2 }], fmtN, res.H);
+      C.divergingBars($('chCash'), lab, idx.map(i => cashAt(i) - V.fundingGap[i]), fmtN, { pos: c1, neg });
+      const per = a => idx.map(i => (V.sales[i] > 0 ? a[i] / V.sales[i] * 100 : 0)), one = v => (+v).toFixed(1);
+      C.groupedBars($('chMar'), lab, [{ name: mar[0], values: per(V.grossProfit), color: c1 }, { name: mar[1], values: per(V.npaui), color: c2 }], one, res.H);
+      C.divergingBars($('chDebt'), lab, idx.map(i => V.debtCurrent[i] + V.debtNonCurrent[i]), fmtN, { pos: c3, neg });
+    }
+    if ($('dRev')) {
+      const parts = moneyParts(f), costs = idx.map(costsAt), pick = i => setFocus(i), hist = L('Past results', 'نتائج سابقة'), fc = L('Forecast', 'توقعات');
+      const tot = xs => xs.reduce((a, x) => a + x.value, 0), pal = [c1, c2, c3, '#a5dcc6', '#f7bdb8', '#cfd6d7'], words = { total: L('TOTAL', 'الإجمالي'), others: n => L(n + ' others', n + ' أخرى') };
+      C.trendArea($('dRev'), lab, idx.map(i => V.sales[i]), { split: res.H, focus: f, color: c1, past: c3, fmt: fmtN, names: [hist, fc], pick });
+      C.trendArea($('dCost'), lab, costs, { split: res.H, focus: f, color: c2, past: c3, fmt: fmtN, names: [hist, fc], pick });
+      C.ring($('dRingIn'), parts.inn, { colors: pal, total: amt(tot(parts.inn)), words, fmt: fmtN });
+      C.ring($('dRingOut'), parts.out, { colors: pal, total: amt(tot(parts.out)), words, fmt: fmtN });
+      const bars = (id, vals, fmt) => C.miniBars($(id), lab, vals, { focus: f, color: c1, neg, fmt, pick });
+      bars('dOp', idx.map(i => V.ebit[i]), fmtN); bars('dOpm', idx.map(i => V.ebit[i] / V.sales[i]), pctF); bars('dNet', idx.map(i => V.npaui[i]), fmtN); bars('dNetm', idx.map(i => res.ratios.npatPct[i]), pctF);
+      bars('dCash', idx.map(i => cashAt(i) - V.fundingGap[i]), fmtN);
+    }
   }
 
   // ------------------------------------------------------------ HISTORICAL SPREAD
@@ -561,7 +636,7 @@
     });
     return out;
   }
-  function tabStatements() {
+  function tabStatements(inDash) {
     const idx = allIdx();
     const rows = stmtRows().filter(r => r.section || !hideEmpty || r.important || r.vals.some(v => isFinite(v) && Math.abs(v) > 0.5)).map(r => {
       if (r.section) return '<tr class="section"><td colspan="' + (idx.length + 1) + '">' + r.section + (r.sec ? addLineButtons(r.sec) : '') + '</td></tr>';
@@ -572,34 +647,19 @@
       }).join('') + '</tr>';
     }).join('');
     const segBtn = (k, t) => '<button data-stmt="' + k + '" aria-pressed="' + (stmt === k) + '">' + t + '</button>';
-    return card('Financial statements', '<div class="table-wrap tall"><table class="fin">' + yearHead('(' + unitsTxt() + ')', idx) + '<tbody>' + rows + '</tbody></table></div>',
-      '<div class="seg">' + segBtn('is', 'Income statement') + segBtn('bs', 'Balance sheet') + segBtn('cf', 'Cash flow') + '</div>' +
+    return card(inDash ? DASH_TABS.find(x => x[0] === stmt)[1] : 'Financial statements', '<div class="table-wrap tall"><table class="fin">' + yearHead('(' + unitsTxt() + ')', idx) + '<tbody>' + rows + '</tbody></table></div>',
+      (inDash ? '' : '<div class="seg">' + segBtn('is', 'Income statement') + segBtn('bs', 'Balance sheet') + segBtn('cf', 'Cash flow') + '</div>') +
       '<label class="field check" style="padding:0"><input type="checkbox" id="hideEmpty"' + (hideEmpty ? ' checked' : '') + '>Hide empty rows</label>',
       L('Shaded columns are past years (A), the rest are forecast (E).', 'الأعمدة المظللة سنوات سابقة (A) والباقي توقعات (E).'));
   }
 
-  // ------------------------------------------------------------ RATIOS & COVENANTS
+  // ------------------------------------------------------------ RATIOS
   function tabRatios() {
     const idx = allIdx();
-    const opts = [];
-    KPI_GROUPS.forEach(g => g[1].forEach(r => opts.push([r[0], g[0] + ' — ' + r[1]])));
     const why = {}; SVReport.KEY_RATIOS.forEach(r => { why[r[0]] = r[2]; });
-    const covRows = (state.covenants || []).map(c => {
-      const meta = RATIO_INDEX[c.metric] || {};
-      const p = 'covenants.#' + c.id;
-      return '<tr><td>' + select(p + '.metric', null, c.metric, opts, 'Metric') + '</td><td>' + select(p + '.op', null, c.op, [['>=', '≥ minimum'], ['<=', '≤ maximum']], 'Test') + '</td>' +
-        '<td>' + cell(p + '.threshold', null, c.threshold, { label: 'Threshold' }) + '</td><td class="avg">' + (meta.fmt === 'pct' ? '%' : meta.fmt === 'x' ? 'x' : meta.fmt === 'days' ? 'days' : '') + '</td>' +
-        '<td><button class="icon" data-del="covenants" data-id="' + c.id + '" title="Remove">✕</button></td></tr>';
-    }).join('');
-    const covEditor = '<div class="table-wrap"><table class="fin" style="width:auto"><thead><tr><th>Metric</th><th>Test</th><th>Threshold</th><th></th><th></th></tr></thead><tbody>' + covRows + '</tbody></table></div>';
-    const covRes = res.covenants.length ? '<div class="table-wrap"><table class="fin">' + yearHead('Covenant tests', idx) + '<tbody>' + res.covenants.map(c =>
-      '<tr><td>' + esc(c.label) + ' ' + c.op + ' ' + fmtR(c.threshold, c.fmt) + '</td>' + idx.map(i => '<td' + hcls(i) + '>' + (c.results[i] === null ? '–' :
-        '<span class="' + (c.results[i] ? 'pass-b' : 'fail-b') + '" title="' + fmtR(c.values[i], c.fmt) + '">' + (c.results[i] ? '✓ PASSED' : '✕ FAILED') + '</span>') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '';
     const groups = KPI_GROUPS.map(g => '<tr class="section"><td colspan="' + (idx.length + 1) + '">' + g[0] + '</td></tr>' + g[1].map(r =>
       '<tr class="kpi-row"><td>' + esc(r[1]) + (why[r[0]] ? '<small>' + esc(why[r[0]]) + '</small>' : '') + '</td>' + idx.map(i => '<td' + hcls(i) + '>' + fmtR(res.ratios[r[0]][i], r[2]) + '</td>').join('') + '</tr>').join('')).join('');
-    return card(L('Key ratios', 'المؤشرات المالية'), '<div class="table-wrap tall"><table class="fin">' + yearHead('KPI', idx) + '<tbody>' + groups + '</tbody></table></div>') +
-      (!covRows ? '' : card(L('Limits set by your bank', 'حدود وضعها البنك'), covEditor + covRes, '',
-      'Pick any KPI, a minimum or maximum, and the threshold (percentages as numbers, e.g. 30 for 30%). Results are shown for every year.'));
+    return card(L('Key ratios', 'المؤشرات المالية'), '<div class="table-wrap tall"><table class="fin">' + yearHead('KPI', idx) + '<tbody>' + groups + '</tbody></table></div>');
   }
 
   // ------------------------------------------------------------ VALUATION
@@ -707,12 +767,12 @@
   const ORDER = ['dashboard', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'risks', 'grow'];
   const INPUT_PAGES = { assume: 1, segments: 1, fixed: 1, debt: 1 };
   const TITLES = {
-    dashboard: L('Summary', 'الملخص'), spread: L('Past results', 'النتائج السابقة'), assume: L('Forecast', 'التوقعات'), segments: L('Products', 'المنتجات'), fixed: L('Equipment', 'المعدات'), debt: L('Loans & cash', 'القروض والنقد'),
+    dashboard: L('Dashboard', 'لوحة المتابعة'), spread: L('Past results', 'النتائج السابقة'), assume: L('Forecast', 'التوقعات'), segments: L('Products', 'المنتجات'), fixed: L('Equipment', 'المعدات'), debt: L('Loans & cash', 'القروض والنقد'),
     statements: L('Financial statements', 'القوائم المالية'), ratios: L('Key ratios', 'المؤشرات المالية'), valuation: L('Business value', 'قيمة الشركة'), risks: L('Risks', 'المخاطر'), grow: L('Growth plan', 'خطة النمو')
   };
   const stepTag = (n, opt) => L('Step ' + n + ' of 5' + (opt ? ' · optional' : ''), 'الخطوة ' + n + ' من 5' + (opt ? ' · اختيارية' : ''));
   const PAGES = {
-    dashboard: ['', L('How is the business doing?', 'كيف حال الشركة؟'), L('Four answers from your numbers. Choose a year above.', 'أربع إجابات من أرقامك. اختر السنة من الأعلى.')],
+    dashboard: ['', L('How is the business doing?', 'كيف حال الشركة؟'), L('Your business at a glance, once your numbers are in.', 'شركتك في لمحة، بعد إدخال أرقامك.')],
     spread: [stepTag(1), TITLES.spread, L('What the business sold, spent, owned and owed in the last years.', 'ما باعته الشركة وأنفقته وما تملكه وما عليها في السنوات السابقة.')],
     assume: [stepTag(2), TITLES.assume, L('What do you expect in the coming years? One number for each question is enough.', 'ماذا تتوقع في السنوات القادمة؟ يكفي رقم واحد لكل سؤال.')],
     segments: [stepTag(3, 1), TITLES.segments, L('Forecast sales as quantity × price for each product. Skip this if one total is enough.', 'توقع المبيعات بالكمية × السعر لكل منتج. تجاوز هذه الخطوة إذا كان إجمالي واحد يكفيك.')],
@@ -773,8 +833,8 @@
     const scrolls = Array.from(view.querySelectorAll('.table-wrap')).map(w => [w.scrollLeft, w.scrollTop]);
     const t = TABS[tab] || TABS.dashboard, any = res.V.sales.some(v => v > 0);
     $('kpis').hidden = !INPUT_PAGES[tab] || !any;
-    $('years').hidden = !(INPUT_PAGES[tab] || tab === 'dashboard') || !any;
-    view.innerHTML = pageHeader() + t[0]() + pageFooter();
+    $('years').hidden = !INPUT_PAGES[tab] || !any;
+    view.innerHTML = (tab === 'dashboard' && any ? dashHeader() : pageHeader()) + t[0]() + pageFooter();
     if (t[1]) t[1]();
     view.querySelectorAll('.table-wrap').forEach((w, k) => { if (scrolls[k]) { w.scrollLeft = scrolls[k][0]; w.scrollTop = scrolls[k][1]; } });
     if (keep) {
@@ -838,6 +898,12 @@
   });
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.dataset.dash) {
+      const which = el.dataset.dash;
+      if (which === 'vs') { dashVs = el.value; try { localStorage.setItem('sv:dashVs', dashVs); } catch (x) { /* ignore */ } renderTab(); } else setFocus(+el.value);
+      const again = view.querySelector('[data-dash="' + which + '"]'); if (again) again.focus({ preventScroll: true });
+      return;
+    }
     if (el.id === 'hideEmpty') { hideEmpty = el.checked; renderTab(); return; }
     if (el.id === 'showAllLines') { showAllLines = el.checked; renderTab(); return; }
     if (el.id === 'showGrowth') { showGrowth = el.checked; renderTab(); return; }
@@ -878,8 +944,6 @@
       state.debt.leases.push({ id, name: L('Lease ', 'عقد إيجار ') + (state.debt.leases.length + 1), pv0: 0, rate: 0, payment: blankArr(), exec: blankArr() });
     } else if (list === 'debt.newDebt') {
       state.debt.newDebt.push({ id, name: L('New loan ', 'قرض جديد ') + (state.debt.newDebt.length + 1), rate: 0, draw: blankArr(), cp: blankArr() });
-    } else if (list === 'covenants') {
-      state.covenants.push({ id, metric: 'current', op: '>=', threshold: 1 });
     }
     changed(true);
   }
@@ -890,6 +954,7 @@
     if (menu && menu.open && !e.target.closest('summary')) menu.open = false;
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.tab) { tab = b.dataset.tab; try { localStorage.setItem('sv:tab', tab); } catch (x) { /* ignore */ } renderTab(); window.scrollTo(0, 0); return; }
+    if (b.dataset.dtab) { dashTab = b.dataset.dtab; try { localStorage.setItem('sv:dashTab', dashTab); } catch (x) { /* ignore */ } renderTab(); const on = view.querySelector('[data-dtab="' + dashTab + '"]'); if (on) on.focus({ preventScroll: true }); return; }
     if (b.dataset.amode) { assumeMode = b.dataset.amode; try { localStorage.setItem('sv:assumeMode', assumeMode); } catch (x) { /* ignore */ } renderTab(); return; }
     if (b.dataset.close) { closeDialog(); return; }
     if (b.dataset.stmt) { stmt = b.dataset.stmt; renderTab(); return; }
@@ -1037,8 +1102,8 @@
     block('CASH FLOW', CF_ROWS.map(r => [r[1], res.cf[r[0]]]));
     block('KPIS', KPI_GROUPS.reduce((acc, g) => acc.concat(g[1].map(r => [g[0] + ' - ' + r[1], res.ratios[r[0]]])), []));
     const d = res.dcf, pad = a => new Array(res.H).fill(NaN).concat(a);
-    block('DCF (projected years)', [['EBIT', pad(d.rows.ebit)], ['Tax on EBIT', pad(d.rows.taxOnEbit)], ['D&A', pad(d.rows.da)], ['Capex (net)', pad(d.rows.capex)], ['Change in working capital', pad(d.rows.chgWC)], ['FCFF', pad(d.rows.fcff)], ['Discount factor', pad(d.rows.factor)], ['PV of FCFF', pad(d.rows.pv)]]);
-    [['Required return', d.wacc], ['Terminal value', d.tv], ['PV of terminal value', d.pvTV], ['Enterprise value', d.ev], ['Equity value', d.bridge.equity]].forEach(r => out.push(q(r[0]) + ',' + n(r[1])));
+    block('BUSINESS VALUE (forecast years)', [['Operating profit', pad(d.rows.ebit)], ['Tax on it', pad(d.rows.taxOnEbit)], ['Depreciation', pad(d.rows.da)], ['Equipment bought', pad(d.rows.capex)], ['Change in working capital', pad(d.rows.chgWC)], ['Cash the business earns', pad(d.rows.fcff)], ['Discount factor', pad(d.rows.factor)], ['Worth today', pad(d.rows.pv)]]);
+    [['Required return', d.wacc], ['Later years, worth today', d.pvTV], ['The whole business', d.ev], ['Business value', d.bridge.equity]].forEach(r => out.push(q(r[0]) + ',' + n(r[1])));
     SVStore.download(slug() + '-model.csv', out.join('\r\n'), 'text/csv');
   }
 
