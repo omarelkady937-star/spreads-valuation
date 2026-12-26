@@ -1,11 +1,11 @@
 /* Offline support for the website / home-screen version.
    App files: network first (so updates arrive as soon as you're online), cached copy when offline.
    The Claude SDK from jsDelivr is cached after first use. Calls to the Claude API are never cached. */
-const CACHE = 'spreads-valuation-v15';
+const CACHE = 'spreads-valuation-v16';
 const SHELL = [
   './', 'index.html', 'app.html', 'manifest.webmanifest',
   'css/styles.css', 'css/report.css', 'css/assistant.css', 'css/site.css',
-  'js/model.js', 'js/store.js', 'js/charts.js', 'js/report.js', 'js/app.js', 'js/assistant.js', 'js/site.js', 'js/i18n.js', 'js/i18n-ar.js', 'js/risks.js', 'js/grow.js', 'js/checks.js', 'js/plan.js',
+  'js/model.js', 'js/store.js', 'js/charts.js', 'js/report.js', 'js/app.js', 'js/assistant.js', 'js/site.js', 'js/i18n.js', 'js/i18n-ar.js', 'js/risks.js', 'js/grow.js', 'js/checks.js', 'js/plan.js', 'js/months.js',
   'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-180.png', 'assets/icon-256.png'
 ];
 

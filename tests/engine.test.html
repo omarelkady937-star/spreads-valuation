@@ -19,6 +19,7 @@
   <script src="../js/grow.js"></script>
   <script src="../js/checks.js"></script>
   <script src="../js/plan.js"></script>
+  <script src="../js/months.js"></script>
   <script>
     const results = [];
     const test = (name, fn) => { try { fn(); results.push([name, true]); } catch (e) { results.push([name, false, e.message]); } };
@@ -323,6 +324,20 @@
       near(r.V.sales[1] + r.V.cogs[1] + r.V.sga[1], j.path[11] - (q.money - q.setup), 60); // same profit before depreciation and tax
       r.V.check.forEach(c => near(c, 0, 0.01));
       ok(SVPlan.judge(Object.assign({}, q, { cost: 200 })).verdict === 'no', 'selling below cost');
+    });
+    test('monthly cash: every year of every model ends on the yearly forecast, whatever the season', () => {
+      const idea = SVStore.normalise(SVPlan.toModel(SVStore.blank(), SVPlan.EXAMPLE()));
+      [SVStore.demo(), idea, fullModel()].forEach((s, n) => [null, { season: [50, 50, 80, 100, 100, 150, 200, 200, 100, 80, 60, 40], buy: 7, loan: 6, tax: 3 }, { season: new Array(12).fill(0) }].forEach(mo => {
+        if (mo) s.monthly = mo; const r = SV.run(s);
+        for (let k = 0; k < r.P; k++) { const c = SVMonths.build(s, r, k), i = r.H + k; near(c.end[11], r.V.cash[i] + r.V.mktSec[i] + r.V.excessSec[i] - r.V.fundingGap[i], 0.01, 'model ' + n + ' year ' + k); near(c.sales.reduce((a, b) => a + b, 0), r.V.sales[i], 0.01); c.end.forEach(x => ok(isFinite(x))); }
+      }));
+    });
+    test('monthly cash: nothing usual is left in "Other" for the example company', () => { const s = SVStore.demo(), r = SV.run(s); for (let k = 0; k < r.P; k++) ok(!SVMonths.build(s, r, k).rows.some(x => x.key === 'other'), 'year ' + k); });
+    test('monthly cash: slower customers and an early purchase lower the low point; a new business matches its idea test', () => {
+      const s = SVStore.demo(), low = () => SVMonths.build(s, SV.run(s), 0).low; s.monthly = { buy: 12 }; const late = low(); s.monthly.buy = 1; ok(low() < late);
+      const a = low(); s.assume.ar.values[0] = 80; ok(low() < a);
+      const q = SVPlan.EXAMPLE(), j = SVPlan.judge(q), m = SVStore.normalise(SVPlan.toModel(SVStore.blank(), q)); m.assume.currentTax.values = [0, 0, 0, 0, 0];
+      SVMonths.build(m, SV.run(m), 0).end.forEach((x, n) => near(x, j.path[n], 100, 'month ' + (n + 1)));
     });
     test('scenarios: worse is worse, better is better, and the forecast itself is untouched', () => {
       const s = SVStore.demo(), before = JSON.stringify(s), x = SVPlan.scenarios(s, SV.run(s));

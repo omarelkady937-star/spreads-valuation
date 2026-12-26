@@ -30,12 +30,6 @@
           <span class="units" id="unitsLabel"></span>
         </div>
       </div>
-      <div class="cmd" id="cmd">
-        <span class="cmd-i" aria-hidden="true">✦</span>
-        <input id="cmdInput" type="text" autocomplete="off" spellcheck="false" placeholder="Ask or do anything — “what if prices rise 5%?”, “cash flow”, “PDF”" aria-label="Ask Claude or jump to a page" aria-controls="cmdList" aria-expanded="false" role="combobox">
-        <kbd class="cmd-k">Ctrl K</kbd>
-        <div class="cmd-list" id="cmdList" role="listbox" hidden></div>
-      </div>
       <div class="toolbar">
         <span id="saveStatus" class="save-status" aria-live="polite"></span>
         <button class="hist-b" data-cmd="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span class="arr" aria-hidden="true">↶</span></button>
@@ -73,6 +67,7 @@
         <button data-tab="fixed"><span class="num">4</span><span class="nm">Equipment</span><span class="st" data-status="fixed"></span></button>
         <button data-tab="debt"><span class="num">5</span><span class="nm">Loans &amp; cash</span><span class="st" data-status="debt"></span></button>
         <div class="nav-h">See the results</div>
+        <button data-tab="months"><span class="ic">▦</span><span class="nm">Monthly cash</span><span class="st" data-status="months"></span></button>
         <button data-tab="statements"><span class="ic">▤</span><span class="nm">Financial statements</span><span class="st" data-status="statements"></span></button>
         <button data-tab="ratios"><span class="ic">◔</span><span class="nm">Key ratios</span><span class="st" data-status="ratios"></span></button>
         <button data-tab="valuation"><span class="ic">◆</span><span class="nm">Business value</span><span class="st" data-status="valuation"></span></button>
@@ -100,6 +95,7 @@
   <script src="js/grow.js"></script>
   <script src="js/checks.js"></script>
   <script src="js/plan.js"></script>
+  <script src="js/months.js"></script>
   <script src="js/report.js"></script>
   <script src="js/app.js"></script>
   <script src="js/assistant.js"></script>

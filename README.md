@@ -18,7 +18,6 @@ The app ships with a **fictional example, a small furniture workshop**, so every
 The website opens on a home page; **Open the app** goes to the model. The desktop shortcut and the phone home-screen icon open the app directly.
 
 - **Menu.** At the side on a computer, across the top on a phone: enter your numbers (5 steps), see the results, improve.
-- **Ask or do anything (Ctrl K).** Type a page name ("cash flow", "growth plan"), an action ("PDF", "export") or a year ("2029") to jump there, or type a question to send it to Claude.
 - **Year strip.** Drag across the years (or use the arrow keys) to choose the focus year. The figures above the input steps follow it.
 - **Where the money goes.** On the dashboard’s Cash flow tab, the chosen year's sales flow through costs, tax, interest, equipment and stock to the cash left.
 
@@ -124,7 +123,7 @@ js/report.js           PDF report
 js/assistant.js        Ask Claude
 js/i18n.js, i18n-ar.js Arabic
 js/charts.js           dependency-free SVG charts, the cash river and trend lines
-js/app.js              UI, year strip, command bar (Ctrl K)
+js/app.js              UI and page navigation
 js/site.js             home page
 tests/engine.test.html engine tests
 tools/serve.py         no-cache dev server
@@ -134,5 +133,6 @@ install.ps1 / uninstall.ps1
 ## Planning and number checks
 
 - **Test an idea**, **Business plan** and **Scenarios** (`js/plan.js`): score a new idea, turn the answers into a forecast, write the plan, compare worse and better cases.
+- **Monthly cash** (`js/months.js`): any forecast year split into twelve months, with busy and quiet seasons, payment delays and the month of big payments. December always equals the yearly forecast.
 - **Number checks** (`js/checks.js`): mistyped or unusual figures are marked with the reason and, where it is clear, a one-click correction. Figures can also be typed straight into the income statement and balance sheet.
 - **Undo / redo**: the buttons in the top bar, or Ctrl+Z / Ctrl+Y.

@@ -86,7 +86,7 @@
   }
 
   // ------------------------------------------------------------------ report document
-  const DEFAULTS = { summary: true, plan: true, assumptions: true, is: true, bs: true, cf: true, ratios: true, valuation: true, risks: true, grow: true, glossary: true, years: 'compact', preparedBy: '' };
+  const DEFAULTS = { summary: true, plan: true, assumptions: true, is: true, bs: true, cf: true, months: true, ratios: true, valuation: true, risks: true, grow: true, glossary: true, years: 'compact', preparedBy: '' };
 
   function build(state, res, o) {
     const SV = root.SV, V = res.V, H = res.H, N = res.N, d = res.dcf, cur = state.meta.currency || '', units = ((state.meta.currency || '') + ' ' + (state.meta.units || '')).trim();
@@ -166,6 +166,12 @@
       });
       pages.push('<section class="r-page">' + pageHead('Cash flow statement', 'Indirect method: net profit adjusted for non-cash items and working capital, then investing and financing activities. The first year shown has no prior year to compare against.') +
         '<table class="r-tbl">' + head('') + '<tbody>' + body + '</tbody></table></section>');
+    }
+    if (o.months && root.SVMonths && V.sales[H] > 0) {
+      const c = root.SVMonths.build(state, res, 0), nm = root.SVMonths.NAMES(), sum = a => a.reduce((x, y) => x + y, 0);
+      const mr = (t, a, last, cls) => '<tr class="' + (cls || '') + '"><td>' + esc(t) + '</td>' + a.concat([last]).map(v => '<td class="' + (Math.round(v) < 0 ? 'neg' : '') + '">' + fmtN(v) + '</td>').join('') + '</tr>';
+      pages.push('<section class="r-page">' + pageHead(L('Monthly cash in ' + c.year, 'النقد الشهري في ' + c.year), c.short ? L('Cash runs short during the year; the lowest point is ' + nm[c.lowAt] + '.', 'ينقص النقد خلال السنة؛ وأدنى نقطة في ' + nm[c.lowAt] + '.') : L('Cash stays above zero every month; the lowest point is ' + nm[c.lowAt] + '.', 'يبقى النقد فوق الصفر كل شهر؛ وأدنى نقطة في ' + nm[c.lowAt] + '.')) +
+        '<table class="r-tbl r-small"><thead><tr><th></th>' + nm.concat([c.year]).map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + mr(L('Sales made', 'المبيعات'), c.sales, sum(c.sales)) + c.rows.map(r => mr(r.t, r.v, sum(r.v))).join('') + mr(L('Cash at the end of the month', 'النقد في نهاية الشهر'), c.end, c.end[11], 'g') + '</tbody></table></section>');
     }
     if (o.ratios) {
       const kr = KEY_RATIOS.map(r => { const m = SV.RATIO_INDEX[r[0]]; return '<tr><td>' + esc(r[1]) + '<div class="r-expl">' + esc(r[2]) + '</div></td>' + idx.map(i => '<td class="' + (i < H ? 'a' : '') + '">' + fmtR(res.ratios[r[0]][i], m.fmt) + '</td>').join('') + '</tr>'; }).join('');

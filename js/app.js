@@ -127,13 +127,15 @@
     const pg = p => issues.filter(x => x.page === p), mark = (p, other) => { const l = pg(p); return l.length ? [l.some(x => x.sev === 'bad') ? 'bad' : 'warn', String(l.length)] : other; };
     const pr = SVPlan.progress(state);
     const st = { risks: openRisks ? ['warn', String(openRisks)] : ['', ''], spread: histBad ? ['bad', '!'] : ['ok', '✓'], assume: assumeEmpty ? ['warn', '•'] : ['ok', '✓'], debt: gap ? ['warn', '!'] : ['ok', '✓'], plan: pr.done ? [pr.done === pr.of ? 'ok' : '', pr.done === pr.of ? '✓' : pr.done + '/' + pr.of] : ['', ''] };
+    const mc = V.sales.some(v => v > 0) ? SVMonths.build(state, res, 0) : null;
+    st.months = mc && mc.short ? ['warn', '!'] : ['', ''];
     ['spread', 'assume', 'segments', 'fixed', 'debt', 'valuation'].forEach(p => { st[p] = mark(p, st[p] || ['', '']); });
     if (!V.sales.some(v => v > 0)) { ['spread', 'assume', 'debt', 'risks'].forEach(k => { st[k] = ['', '']; }); } // nothing typed yet
     document.querySelectorAll('[data-status]').forEach(el => {
       const s = st[el.dataset.status] || ['', ''];
       el.className = 'st ' + s[0]; el.textContent = s[1];
       const n = pg(el.dataset.status).length;
-      el.title = n ? L(n + (n === 1 ? ' number to check' : ' numbers to check'), 'أرقام تحتاج مراجعة: ' + n) : { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', risks: openRisks ? L(openRisks + ' high or critical risks without a plan', 'مخاطر مرتفعة أو حرجة بلا خطة: ' + openRisks) : '' }[el.dataset.status] || '';
+      el.title = n ? L(n + (n === 1 ? ' number to check' : ' numbers to check'), 'أرقام تحتاج مراجعة: ' + n) : { spread: histBad ? 'An actual-year balance sheet does not balance' : 'Actual years balance', assume: assumeEmpty ? 'No drivers yet' : 'Drivers set', months: mc && mc.short ? L('Cash runs out during ' + mc.year, 'ينفد النقد خلال ' + mc.year) : '', debt: gap ? 'The plan has a cash shortfall to finance' : 'No cash shortfall', risks: openRisks ? L(openRisks + ' high or critical risks without a plan', 'مخاطر مرتفعة أو حرجة بلا خطة: ' + openRisks) : '' }[el.dataset.status] || '';
     });
     void N;
   }
@@ -802,6 +804,39 @@
         '<button class="primary" data-cmd="pdf">' + L('Print the plan (PDF)', 'اطبع الخطة (PDF)') + '</button>');
   }
 
+  // ------------------------------------------------------------ MONTHLY CASH (js/months.js)
+  let monthK = 0;
+  function tabMonths() {
+    if (!res.V.sales.some(v => v > 0)) return card(TITLES.months, '<p class="empty">' + L('Type your numbers or test an idea first.', 'أدخل أرقامك أو اختبر فكرة أولًا.') + '</p>');
+    monthK = Math.min(monthK, res.P - 1);
+    const c = SVMonths.build(state, res, monthK), nm = SVMonths.NAMES(), se = SVMonths.season(state), better = SVMonths.betterBuy(state, res, monthK);
+    const months = nm.map((x, m) => [m + 1, x]), has = k => c.rows.some(r => r.key === k), sum = a => a.reduce((x, y) => x + y, 0);
+    const when = (k, label, help) => '<label class="field">' + label + select('monthly.' + k, null, c.at[k], months, label) + '<small>' + help + '</small></label>';
+    const note = c.short
+      ? '<div class="callout bad"><b class="i">!</b><div>' + L('Cash runs out in ' + nm[c.end.findIndex(x => x < -0.5)] + ' ' + c.year + '. At the worst point, ' + nm[c.lowAt] + ', ' + amt(-c.low) + ' is missing.', 'ينفد النقد في ' + nm[c.end.findIndex(x => x < -0.5)] + ' ' + c.year + '. وفي أسوأ نقطة، ' + nm[c.lowAt] + '، ينقص ' + amt(-c.low) + '.') +
+        (c.yearEnd >= 0 ? ' ' + L('The year still ends with ' + amt(c.yearEnd) + ', so the yearly view hides this.', 'ومع ذلك تنتهي السنة برصيد ' + amt(c.yearEnd) + '، لذلك لا يظهر هذا في العرض السنوي.') : '') +
+        (better ? ' <button class="small fix" data-buymonth="' + better + '">' + L('Buy the equipment in ' + nm[better - 1] + ' instead', 'اشترِ المعدات في ' + nm[better - 1] + ' بدلًا من ذلك') + '</button>' : '') + '</div></div>'
+      : '<div class="callout ok"><b class="i">✓</b><div>' + L('Cash stays above zero every month of ' + c.year + '. The tightest is ' + nm[c.lowAt] + ', with ' + amt(c.low) + '.', 'يبقى النقد فوق الصفر في كل شهور ' + c.year + '. وأضيقها ' + nm[c.lowAt] + ' برصيد ' + amt(c.low) + '.') + '</div></div>';
+    const yearSel = '<select id="monthYear" aria-label="' + L('Year', 'السنة') + '">' + projIdx().map((i, k) => '<option value="' + k + '"' + (k === monthK ? ' selected' : '') + '>' + res.years[i] + '</option>').join('') + '</select>';
+    const row = (lbl, a, cls, total) => '<tr class="' + (cls || '') + '"><td>' + esc(lbl) + '</td>' + a.map(v => '<td' + numCls(v) + '>' + fmtN(v) + '</td>').join('') + '<td' + (total == null ? '' : numCls(total)) + '>' + (total == null ? '' : fmtN(total)) + '</td></tr>';
+    const table = '<div class="table-wrap"><table class="fin month-t"><thead><tr><th>(' + esc(unitsTxt()) + ')</th>' + nm.map(x => '<th>' + x + '</th>').join('') + '<th>' + c.year + '</th></tr></thead><tbody>' +
+      '<tr><td>' + L('How busy the month is (100 = normal)', 'نشاط الشهر (100 = عادي)') + '</td>' + se.map((v, m) => '<td>' + cell('monthly.season', m, v, { label: L('How busy: ', 'النشاط: ') + nm[m] }) + '</td>').join('') + '<td></td></tr>' +
+      row(L('Sales made', 'المبيعات'), c.sales, 'calc', sum(c.sales)) + '<tr class="section"><td colspan="14">' + L('Cash in and out', 'النقد الداخل والخارج') + '</td></tr>' +
+      row(L('Cash at the start', 'النقد في البداية'), [c.start].concat(c.end.slice(0, 11)), 'calc', c.start) + c.rows.map(r => row(r.t, r.v, '', sum(r.v))).join('') + row(L('Cash at the end of the month', 'النقد في نهاية الشهر'), c.end, 'grand', c.end[11]) + '</tbody></table></div>';
+    const asks = (has('equipment') ? when('buy', L('Equipment is paid for in', 'دفع ثمن المعدات في'), L('Everything on the Equipment page for that year.', 'كل ما في صفحة المعدات لتلك السنة.')) : '') + (has('loans') ? when('loan', L('New loans arrive in', 'استلام القروض الجديدة في'), L('From the Loans & cash page.', 'من صفحة القروض والنقد.')) : '') +
+      (res.V.taxPayable[res.H + monthK - 1] > 0.5 ? when('tax', L('Last year’s tax is paid in', 'سداد ضريبة السنة السابقة في'), L('The rest is paid evenly.', 'ويُدفع الباقي بالتساوي.')) : '');
+    return note + card(L('Cash at the end of each month', 'النقد في نهاية كل شهر'), '<div class="chart" id="chMonths"></div>', yearSel) +
+      (asks ? card(L('When does it happen?', 'متى يحدث ذلك؟'), '<div class="fields">' + asks + '</div>', '', L('These months apply to every forecast year.', 'تُطبق هذه الشهور على كل سنوات التوقع.')) : '') +
+      card(L('Month by month', 'شهرًا بشهر'), table, '<button class="small" data-cmd="monthReset">' + L('Start again', 'ابدأ من جديد') + '</button>',
+        L('Raise the first row for busy months (150 = half as much again) and lower it for quiet ones; the year’s total sales stay the same. Running costs, interest, repayments and withdrawals are spread evenly.', 'ارفع الصف الأول للشهور المزدحمة (150 = أكثر بمقدار النصف) واخفضه للهادئة؛ ويبقى إجمالي مبيعات السنة كما هو. وتُوزع المصروفات والفوائد والأقساط والمسحوبات بالتساوي.') +
+        (c.ramp > 1 ? ' ' + L('In the first year sales climb to their full level over ' + c.ramp + ' months, as in your idea test.', 'في السنة الأولى ترتفع المبيعات إلى مستواها الكامل خلال ' + c.ramp + ' شهرًا كما في اختبار الفكرة.') : '') + ' ' +
+        L('December matches the yearly forecast. Swings within a month are not shown, so keep a cushion.', 'يطابق ديسمبر التوقع السنوي. لا تظهر التقلبات داخل الشهر، فاحتفظ باحتياطي.'));
+  }
+  function afterMonths() {
+    if (!$('chMonths')) return;
+    C.divergingBars($('chMonths'), SVMonths.NAMES(), SVMonths.build(state, res, monthK).end, fmtN, { pos: cssVar('--series-1'), neg: cssVar('--neg') });
+  }
+
   // ------------------------------------------------------------ SCENARIOS
   function tabScenarios() {
     if (!res.V.sales.some(v => v > 0)) return card(TITLES.scenarios, '<p class="empty">' + L('Type your numbers or test an idea first.', 'أدخل أرقامك أو اختبر فكرة أولًا.') + '</p>');
@@ -933,10 +968,10 @@
   }
 
   // ------------------------------------------------------------ page chrome
-  const ORDER = ['dashboard', 'idea', 'plan', 'spread', 'assume', 'segments', 'fixed', 'debt', 'statements', 'ratios', 'valuation', 'scenarios', 'risks', 'grow'];
+  const ORDER = ['dashboard', 'idea', 'plan', 'spread', 'assume', 'segments', 'fixed', 'debt', 'months', 'statements', 'ratios', 'valuation', 'scenarios', 'risks', 'grow'];
   const INPUT_PAGES = { assume: 1, segments: 1, fixed: 1, debt: 1 };
   const TITLES = {
-    idea: L('Test an idea', 'اختبر فكرتك'), plan: L('Business plan', 'خطة العمل'), scenarios: L('Scenarios', 'السيناريوهات'),
+    months: L('Monthly cash', 'النقد الشهري'), idea: L('Test an idea', 'اختبر فكرتك'), plan: L('Business plan', 'خطة العمل'), scenarios: L('Scenarios', 'السيناريوهات'),
     dashboard: L('Dashboard', 'لوحة المتابعة'), spread: L('Past results', 'النتائج السابقة'), assume: L('Forecast', 'التوقعات'), segments: L('Products', 'المنتجات'), fixed: L('Equipment', 'المعدات'), debt: L('Loans & cash', 'القروض والنقد'),
     statements: L('Financial statements', 'القوائم المالية'), ratios: L('Key ratios', 'المؤشرات المالية'), valuation: L('Business value', 'قيمة الشركة'), risks: L('Risks', 'المخاطر'), grow: L('Growth plan', 'خطة النمو')
   };
@@ -945,6 +980,7 @@
     dashboard: ['', L('How is the business doing?', 'كيف حال الشركة؟'), L('Your business at a glance, once your numbers are in.', 'شركتك في لمحة، بعد إدخال أرقامك.')],
     idea: ['', TITLES.idea, L('A few questions about a new business or product. See if it can make money before you spend on it.', 'أسئلة قليلة عن مشروع أو منتج جديد. اعرف هل يمكن أن يربح قبل أن تنفق عليه.')],
     plan: ['', TITLES.plan, L('Write the plan one short answer at a time. The figures come from your forecast.', 'اكتب الخطة إجابة قصيرة في كل مرة. وتأتي الأرقام من توقعاتك.')],
+    months: ['', TITLES.months, L('See the months when cash is tight, even if the year as a whole looks fine.', 'اعرف الشهور التي يضيق فيها النقد، حتى لو بدت السنة كلها جيدة.')],
     scenarios: ['', TITLES.scenarios, L('What happens to profit and cash if things go worse, or better, than planned.', 'ماذا يحدث للربح والنقد إذا سارت الأمور أسوأ أو أفضل من المخطط.')],
     spread: [stepTag(1), TITLES.spread, L('What the business sold, spent, owned and owed in the last years.', 'ما باعته الشركة وأنفقته وما تملكه وما عليها في السنوات السابقة.')],
     assume: [stepTag(2), TITLES.assume, L('What do you expect in the coming years? One number for each question is enough.', 'ماذا تتوقع في السنوات القادمة؟ يكفي رقم واحد لكل سؤال.')],
@@ -970,7 +1006,7 @@
   // ------------------------------------------------------------ PDF report dialog
   let reportOpts = Object.assign({}, SVReport.DEFAULTS);
   try { Object.assign(reportOpts, JSON.parse(localStorage.getItem('sv:report') || '{}')); } catch (e) { /* ignore */ }
-  const SECTIONS_PDF = [['summary', 'Summary & charts'], ['plan', TITLES.plan], ['assumptions', 'Forecast assumptions'], ['is', 'Income statement'], ['bs', 'Balance sheet'], ['cf', 'Cash flow'], ['ratios', L('Key ratios', 'المؤشرات المالية')], ['valuation', L('Business value', 'قيمة الشركة')], ['risks', 'Risks and how to avoid them'], ['grow', L('Growth plan', 'خطة النمو')], ['glossary', 'Glossary & method notes']];
+  const SECTIONS_PDF = [['summary', 'Summary & charts'], ['plan', TITLES.plan], ['assumptions', 'Forecast assumptions'], ['is', 'Income statement'], ['bs', 'Balance sheet'], ['cf', 'Cash flow'], ['months', TITLES.months], ['ratios', L('Key ratios', 'المؤشرات المالية')], ['valuation', L('Business value', 'قيمة الشركة')], ['risks', 'Risks and how to avoid them'], ['grow', L('Growth plan', 'خطة النمو')], ['glossary', 'Glossary & method notes']];
   function openReportDialog() {
     closeDialog();
     const many = res.N > 13;
@@ -996,7 +1032,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDialog(); });
 
   // ------------------------------------------------------------ rendering
-  const TABS = { idea: [tabIdea, afterIdea], plan: [tabPlan], scenarios: [tabScenarios, afterScenarios], dashboard: [tabDashboard, afterDashboard], grow: [tabGrow], spread: [tabSpread], assume: [tabAssume], segments: [tabSegments], fixed: [tabFixed], debt: [tabDebt], statements: [tabStatements], ratios: [tabRatios], valuation: [tabValuation], risks: [tabRisks] };
+  const TABS = { months: [tabMonths, afterMonths], idea: [tabIdea, afterIdea], plan: [tabPlan], scenarios: [tabScenarios, afterScenarios], dashboard: [tabDashboard, afterDashboard], grow: [tabGrow], spread: [tabSpread], assume: [tabAssume], segments: [tabSegments], fixed: [tabFixed], debt: [tabDebt], statements: [tabStatements], ratios: [tabRatios], valuation: [tabValuation], risks: [tabRisks] };
   function renderTab() {
     const a = document.activeElement;
     let keep = null;
@@ -1043,10 +1079,11 @@
     renderTab();
   }
   let saveT = null, pending = false;
+  window.addEventListener('pagehide', () => { if (saveT) { clearTimeout(saveT); saveT = null; SVStore.save(state); } }); // an edit made just before leaving is kept
   function scheduleSave() {
     $('saveStatus').textContent = 'Saving…';
     clearTimeout(saveT);
-    saveT = setTimeout(() => { $('saveStatus').textContent = SVStore.save(state) ? 'Saved' : 'Not saved (storage blocked)'; }, 400);
+    saveT = setTimeout(() => { saveT = null; $('saveStatus').textContent = SVStore.save(state) ? 'Saved' : 'Not saved (storage blocked)'; }, 400);
   }
   /** immediate: full recalc + redraw. Otherwise (typing in a cell): recalc and refresh the KPI strip now,
       redraw the tab when the cell is left (Enter / Tab / click elsewhere), so the caret is never disturbed. */
@@ -1098,6 +1135,7 @@
       const again = view.querySelector('[data-dash="' + which + '"]'); if (again) again.focus({ preventScroll: true });
       return;
     }
+    if (el.id === 'monthYear') { monthK = +el.value; renderTab(); $('monthYear').focus({ preventScroll: true }); return; }
     if (el.id === 'hideEmpty') { hideEmpty = el.checked; renderTab(); return; }
     if (el.id === 'showAllLines') { showAllLines = el.checked; renderTab(); return; }
     if (el.id === 'showGrowth') { showGrowth = el.checked; renderTab(); return; }
@@ -1240,6 +1278,8 @@
     if (cmd === 'redo') { stepHistory(redoS, undoS); return; }
     if (cmd === 'ideaExample') { state.idea = SVPlan.EXAMPLE(); changed(true); return; }
     if (cmd === 'ideaClear') { state.idea = {}; changed(true); return; }
+    if (cmd === 'monthReset') { delete state.monthly; changed(true); return; }
+    if (b.dataset.buymonth) { (state.monthly || (state.monthly = {})).buy = +b.dataset.buymonth; changed(true); return; }
     if (cmd === 'scenReset') { delete state.scen; changed(true); return; }
     if (cmd === 'ideaModel') {
       if (!SVPlan.judge(state.idea) || !confirm(L('Build a five-year forecast from these answers? It replaces the model that is open now. Undo brings it back.', 'بناء توقعات خمس سنوات من هذه الإجابات؟ ستحل محل النموذج المفتوح الآن، ويمكن استعادته بزر التراجع.'))) return;
@@ -1307,6 +1347,11 @@
     block('BALANCE SHEET', lines().filter(l => ['ca', 'fa', 'nca', 'cl', 'ncl', 'eq'].indexOf(l.st) >= 0 && !hiddenLine(l.key)).map(l => [l.label, res.V[l.key]]));
     block('CASH FLOW', CF_ROWS.map(r => [r[1], res.cf[r[0]]]));
     block('KPIS', KPI_GROUPS.reduce((acc, g) => acc.concat(g[1].map(r => [g[0] + ' - ' + r[1], res.ratios[r[0]]])), []));
+    for (let k = 0; k < res.P; k++) {
+      const c = SVMonths.build(state, res, k), line = (a, b) => out.push([q(a)].concat(b.map(n)).join(','));
+      out.push([q('MONTHLY CASH ' + c.year)].concat(SVMonths.NAMES()).join(','));
+      c.rows.forEach(r => line(r.t, r.v)); line(L('Cash at the end of the month', 'النقد في نهاية الشهر'), c.end); out.push('');
+    }
     const d = res.dcf, pad = a => new Array(res.H).fill(NaN).concat(a);
     block('BUSINESS VALUE (forecast years)', [['Operating profit', pad(d.rows.ebit)], ['Tax on it', pad(d.rows.taxOnEbit)], ['Depreciation', pad(d.rows.da)], ['Equipment bought', pad(d.rows.capex)], ['Change in working capital', pad(d.rows.chgWC)], ['Cash the business earns', pad(d.rows.fcff)], ['Discount factor', pad(d.rows.factor)], ['Worth today', pad(d.rows.pv)]]);
     [['Required return', d.wacc], ['Later years, worth today', d.pvTV], ['The whole business', d.ev], ['Business value', d.bridge.equity]].forEach(r => out.push(q(r[0]) + ',' + n(r[1])));
@@ -1315,78 +1360,11 @@
 
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderTab, 150); });
   // ------------------------------------------------------------ bridge for the Claude helper (js/assistant.js)
-  // ------------------------------------------------------------ command bar: jump anywhere, run a command, or ask Claude
-  const COMMANDS = [
-    [TITLES.dashboard, 'page', () => go('dashboard'), 'home dashboard summary overview'],
-    [TITLES.idea, 'page', () => go('idea'), 'test idea startup new business check feasibility فكرة مشروع جديد'],
-    [TITLES.plan, 'page', () => go('plan'), 'business plan write خطة عمل'],
-    [TITLES.scenarios, 'page', () => go('scenarios'), 'scenarios what if worst best case سيناريو'],
-    [TITLES.spread, 'page', () => go('spread'), 'past results history actual inputs settings years currency company'],
-    [TITLES.assume, 'page', () => go('assume'), 'drivers growth forecast assumptions'],
-    [TITLES.segments, 'page', () => go('segments'), 'products volume price segments'],
-    [TITLES.fixed, 'page', () => go('fixed'), 'equipment fixed assets investment capex depreciation purchases'],
-    [TITLES.debt, 'page', () => go('debt'), 'debt loans overdraft credit line interest cash'],
-    [TITLES.grow, 'page', () => go('grow'), 'grow growth plan ideas break even improve develop نمو تطوير أفكار تعادل'],
-    ['Income statement', 'statement', () => { stmt = 'is'; go('statements'); }, 'p&l profit loss income statement'],
-    ['Balance sheet', 'statement', () => { stmt = 'bs'; go('statements'); }, 'balance sheet assets liabilities equity'],
-    ['Cash flow statement', 'statement', () => { stmt = 'cf'; go('statements'); }, 'cash flow statement fcf free'],
-    [TITLES.ratios, 'page', () => go('ratios'), 'kpis ratios margins liquidity debt'],
-    [TITLES.valuation, 'page', () => go('valuation'), 'value worth valuation dcf return'],
-    ['Risks', 'page', () => go('risks'), 'risk risks type avoid مخاطر أنواع تجنب'],
-    ['Create PDF report', 'command', () => openReportDialog(), 'pdf report print'],
-    ['Export data to Excel (CSV)', 'command', () => exportCsv(), 'excel csv export'],
-    ['Save model to a file', 'command', () => SVStore.download(slug() + '.json', JSON.stringify(state, null, 2), 'application/json'), 'save json export file'],
-    ['Open a model file', 'command', () => $('importFile').click(), 'open import load file'],
-    ['Fill empty drivers from history', 'command', () => clickCmd('fillBlanks'), 'fill history averages drivers'],
-    ['Open the example company', 'command', () => clickCmd('demo'), 'demo sample example'],
-    ['New blank model', 'command', () => clickCmd('blank'), 'new blank empty']
-  ];
   function go(t) {
     tab = t; try { localStorage.setItem('sv:tab', tab); } catch (x) { /* ignore */ }
     view.classList.remove('enter'); renderTab(); void view.offsetWidth; view.classList.add('enter'); // fade the new page in
     window.scrollTo(0, 0);
   }
-  function clickCmd(c) { const b = document.createElement('button'); b.dataset.cmd = c; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); }
-  const cmdIn = $('cmdInput'), cmdList = $('cmdList');
-  let cmdItems = [], cmdSel = 0;
-  function cmdMatches(q) {
-    q = q.trim().toLowerCase();
-    const out = [];
-    const yr = q.match(/^(19|20)\d\d$/);
-    if (yr && res.years.indexOf(+q) >= 0) out.push([L('Show the year ', 'عرض سنة ') + q, 'year', () => setFocus(res.years.indexOf(+q))]);
-    if (q) COMMANDS.forEach(c => { const hay = (c[0] + ' ' + c[3] + ' ' + t(c[0])).toLowerCase(); if (q.split(/\s+/).every(w => hay.indexOf(w) >= 0)) out.push(c); });
-    else COMMANDS.slice(0, 7).forEach(c => out.push(c));
-    const items = out.slice(0, 7);
-    if (q) items.push([L('Ask Claude: “' + cmdIn.value.trim() + '”', 'اسأل Claude: «' + cmdIn.value.trim() + '»'), 'claude', () => window.SVAssistant && SVAssistant.ask(cmdIn.value.trim())]);
-    return items;
-  }
-  function drawCmd() {
-    cmdItems = cmdMatches(cmdIn.value);
-    // a question reads better as a question to Claude than as a page jump
-    const looksLikeQuestion = /[?؟]$|^(what|why|how|which|should|can|is|are|does|explain|compare|raise|lower|set|change|increase|reduce|add|make)\b|^(ما|ماذا|لماذا|كيف|هل|أي|اشرح|قارن|ارفع|اخفض|غيّر|غير|زد|قلل|أضف|اجعل)/i.test(cmdIn.value.trim());
-    cmdSel = looksLikeQuestion ? cmdItems.length - 1 : 0;
-    const TAG = { page: 'Page', statement: 'Statement', command: 'Action', year: 'Year', claude: '✦' };
-    cmdList.innerHTML = cmdItems.map((c, k) => '<div role="option" class="cmd-o' + (k === cmdSel ? ' on' : '') + (c[1] === 'claude' ? ' ai' : '') + '" data-k="' + k + '" aria-selected="' + (k === cmdSel) + '"><span>' + esc(c[0]) + '</span><small>' + TAG[c[1]] + '</small></div>').join('');
-    cmdList.hidden = !cmdItems.length; cmdIn.setAttribute('aria-expanded', String(!cmdList.hidden));
-  }
-  function runCmdItem(k) {
-    const c = cmdItems[k]; if (!c) return;
-    closeCmd(); c[2]();
-  }
-  function closeCmd() { cmdList.hidden = true; cmdIn.setAttribute('aria-expanded', 'false'); cmdIn.value = ''; cmdIn.blur(); }
-  cmdIn.addEventListener('focus', drawCmd);
-  cmdIn.addEventListener('input', drawCmd);
-  cmdIn.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault(); cmdSel = (cmdSel + (e.key === 'ArrowDown' ? 1 : -1) + cmdItems.length) % cmdItems.length;
-      cmdList.querySelectorAll('.cmd-o').forEach((o, k) => { o.classList.toggle('on', k === cmdSel); o.setAttribute('aria-selected', String(k === cmdSel)); });
-    }
-    if (e.key === 'Enter') { e.preventDefault(); runCmdItem(cmdSel); }
-    if (e.key === 'Escape') { e.stopPropagation(); closeCmd(); }
-  });
-  cmdList.addEventListener('pointerdown', e => { const o = e.target.closest('.cmd-o'); if (o) { e.preventDefault(); runCmdItem(+o.dataset.k); } });
-  cmdIn.addEventListener('blur', () => setTimeout(() => { cmdList.hidden = true; }, 120));
-  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmdIn.focus(); cmdIn.select(); } });
 
   window.SVApp = {
     state: () => state,

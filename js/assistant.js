@@ -391,7 +391,7 @@
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
-  /** Open the panel and ask a question (used by the command bar). Without a key, the question waits in the box. */
+  /** Open the panel and ask a question. Without a key, the question waits in the box. */
   function ask(text) {
     toggle(true);
     if (apiKey && !busy) send(text); else $('asInput').value = text;
